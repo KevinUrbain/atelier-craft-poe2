@@ -3,7 +3,7 @@
 Ce document liste ce que fait l'application et chaque mise à jour. Il est complété à chaque publication.
 
 - Application : [version 3](https://kevinurbain.github.io/atelier-craft-poe2/v3/) (en cours), [version 2](https://kevinurbain.github.io/atelier-craft-poe2/v2/) et [version 1](https://kevinurbain.github.io/atelier-craft-poe2/) (figées)
-- Version actuelle : **3.4**
+- Version actuelle : **3.5**
 - Retours des utilisateurs : [retours/retours.txt](retours/retours.txt)
 - Détails techniques : [README](README.md), [v3/README](v3/README.md)
 
@@ -51,9 +51,13 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 |---|---|
 | Liens vers le trade officiel, déjà remplis | 2.0 |
 | Code couleur par type de stat, préfixes et suffixes | 3.0 |
-| Formulaire « Signaler un problème » | 3.4 |
+| Formulaire « Signaler un problème », avec GitHub ou sans compte par Google Form | 3.4, Google en 3.5 |
 
 ## Historique des mises à jour
+
+### 3.5 · 25/12/2026 · mineur
+- Ajout : envoi d'un retour sans compte, par un formulaire Google déjà rempli. L'envoi par GitHub reste possible.
+- À venir : copie automatique des réponses Google dans `retours/retours.txt`, dès que la feuille des réponses est publiée.
 
 ### 3.4 · 25/12/2026 · mineur
 - Ajout : les 15 dernières recherches et les 15 dernières bases testées sont gardées dans le navigateur, sans compte ni base de données.
