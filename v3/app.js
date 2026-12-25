@@ -4,7 +4,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const nf = (v, d) => v.toLocaleString('fr-FR', { maximumFractionDigits: d });
 let idx, groups = [], mods = [], cls, base, profils = [], timer, seq = 0, pickCb = null, hist = [];
 // mode : 'strict' (affixes obligatoires) ou 'souple' (au moins n affixes parmi une liste). role d'un affixe visé : req, any ou opt.
-let st = { base: 'Sapphire Ring', cls: 'Rings', ilvl: 82, baseEx: 6, preset: null, mode: 'strict', targets: [], alt: {}, any: { p: 1, s: 2 }, variant: null, budget: null, unit: 'div', cid: null, off: [], prices: {}, item: { r: 0, mods: [] } };
+let st = { base: 'Sapphire Ring', cls: 'Rings', ilvl: 82, baseEx: 6, preset: null, mode: 'strict', targets: [], alt: {}, any: { p: 1, s: 2 }, variant: null, budget: null, unit: 'div', cid: null, off: [], prices: {}, start: { r: 0, mods: [] }, item: { r: 0, mods: [] } };
 let db = { crafts: [], obs: [] }, tradeIds = {}, last = null, shareNote = '';
 const KEY = 'atelier-poe2-v3', KEYDB = 'atelier-poe2-v3-crafts';
 // première ouverture : on reprend une copie de ce qui était enregistré dans la version 2
@@ -14,7 +14,10 @@ const snapshot = () => { const o = structuredClone(st); PERSO.forEach(k => delet
 const saveDb = () => PoeMemory.put(KEYDB, db);
 const save = () => { const c = db.crafts.find(c => c.id === st.cid); if (c) { c.st = snapshot(); saveDb(); } try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { } };
 const blank = keep => ({ r: 0, mods: [], ...(keep && st.item.spent ? { spent: st.item.spent } : {}) });
-const fresh = () => { st.item = blank(); hist = []; st.cid = null; st.variant = null; };
+/* Objet de départ : base blanche tant qu'aucun affixe n'est indiqué. */
+const started = () => st.start.r > 0 && st.start.mods.length > 0;
+const atStart = () => !st.item.mods.length || JSON.stringify([st.item.r, st.item.mods]) === JSON.stringify([st.start.r, st.start.mods]);
+const fresh = () => { st.item = started() ? structuredClone(st.start) : blank(); hist = []; st.cid = null; st.variant = null; };
 
 /* ---------- calculs en arrière-plan ---------- */
 /* Deux files : la recette d'abord, les comparaisons ensuite, sans se bloquer l'une l'autre. */
@@ -91,7 +94,7 @@ $('q').addEventListener('keydown', e => {
 $('results').addEventListener('click', e => { const b = e.target.closest('button'); if (b) choose(...found[b.dataset.i]); });
 document.addEventListener('click', e => { if (!e.target.closest('.finder')) closeR(); });
 $('cls').addEventListener('change', () => { $('q').value = ''; $('q').focus(); search(); });
-function choose(c, b) { closeR(); $('q').blur(); used = true; rid = null; st.cls = c.id; st.base = b.n; st.preset = null; st.targets = []; st.alt = {}; fresh(); loadCls(); }
+function choose(c, b) { closeR(); $('q').blur(); used = true; rid = null; st.cls = c.id; st.base = b.n; st.preset = null; st.targets = []; st.alt = {}; st.start = blank(); fresh(); loadCls(); }
 
 const files = {};
 async function loadCls() {
@@ -115,7 +118,7 @@ function refreshLevel() {
   profils = D.presets(cls.label, cls.group, groups, st.ilvl, maxA());
   profils.push(...desProfiles());
   st.targets = st.targets.filter(t => G(t.g) && reach(G(t.g)).length); st.targets.forEach(t => { const g = G(t.g); t.tier = Math.min(g.tiers.length - 1, Math.max(t.tier, g.tiers.indexOf(reach(g)[0]))); });
-  st.item.mods = st.item.mods.filter(m => !m.g || G(m.g)); st.item.mods.forEach(m => { if (m.g) m.tier = Math.min(m.tier, G(m.g).tiers.length - 1); });
+  for (const it of [st.item, st.start]) { it.mods = it.mods.filter(m => !m.g || G(m.g)); it.mods.forEach(m => { if (m.g) m.tier = Math.min(m.tier, G(m.g).tiers.length - 1); }); }
   if (!st.targets.length && profils.length) usePreset(0); else render();
 }
 function usePreset(i) {
@@ -241,15 +244,23 @@ function desHtml(r, T, at) {
   <h4>Résultat, pour ${money(d.top.cost)} par essai</h4><ul class="res">${row(R.done, 'good', 'L’objet est fini.')}${row(R.gain, 'good', 'Tu gagnes un affixe visé sans rien perdre.')}${row(R.miss, 'mid', have.length ? 'Raté, mais tes bons affixes sont toujours là.' : 'Raté.')}${row(R.lost, 'bad', `Tu perds ${esc(either(names(d.top.outs.reduce((a, x) => a | (x.lost || 0), 0))) || 'l’objet')}.`)}</ul>
   <p><b>Fréquence :</b> ${often(d.times)}, tous cas confondus.</p></div>`);
 }
+/* Ce que l'objet de départ change par rapport à une base blanche. */
+function fromHtml(r, c) {
+  const f = r.from, w = ['', 'ta base Magic', 'ton objet Rare'][st.start.r]; if (!f) return st.start.r ? `<p class="dim">Indique les affixes de ${w} : pour l’instant, la recette part d’une base blanche.</p>` : '';
+  if (f.again) return `<p class="verdict bad">Ne pars pas de cet objet</p><p>Avec ces affixes, le finir coûterait plus cher que de recommencer. Voici la recette depuis une base blanche.</p>`;
+  if (f.done) return '';
+  const good = f.worth > Math.max(.02 * f.v, ex()), it = st.start.r === 1 ? 'Elle' : 'Il';
+  return `<p>Recette depuis ${w}. ${good ? `${it} te fait économiser <b>${money(f.worth)}</b> face à une base blanche : c’est le prix maximal à payer pour l’acheter.` : `${it} n’apporte presque rien de plus qu’une base blanche.`}${f.save < .9995 ? ' En cas d’échec, la suite repart d’une base blanche : ce coût est compris.' : ''}</p>`;
+}
 async function renderRecipe() {
   const my = ++seq, T = need(); main.clear(); side2.clear(); last = null; renderCrafts();
   const lead = $('summary'); $('recette').classList.add('busy');
   if (!T.length) { $('recette').classList.remove('busy'); lead.innerHTML = '<p>Ajoute un affixe, ou marque-en un comme obligatoire, pour obtenir une recette.</p>'; $('buy').innerHTML = $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
-  const c = cfg(T.map(engineTarget)), r = await job({ type: 'solve', cfg: c }); if (my !== seq) return; $('recette').classList.remove('busy'); if (r.ok) { last = { x: r.x, total: r.x + c.baseCost, q: r.q, base: c.baseCost }; remember(); }
+  const c = cfg(T.map(engineTarget)), r = await job({ type: 'solve', cfg: c, start: started() ? toState(st.start) : null }); if (my !== seq) return; $('recette').classList.remove('busy'); if (r.ok) { const own = r.from && !r.from.again; last = { x: r.x, total: own ? r.from.v : r.x + c.baseCost, q: r.q, base: own ? 0 : c.baseCost, start: own ? toState(st.start) : null }; remember(); }
   if (!r.ok) { lead.innerHTML = '<p class="bad verdict">Aucune recette ne permet cet objet.</p><p>Vérifie l’item level, retire un affixe obligatoire ou réactive une méthode plus bas.</p>' + (st.variant ? '<button type="button" data-v="best">Revenir à la méthode la moins chère</button>' : '') + ''; $('buy').innerHTML = $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
-  const total = r.x + c.baseCost, minL = Math.max(...T.map(t => G(t.g).k === 'n' ? G(t.g).tiers[t.tier].l : G(t.g).k === 'e' ? 1 : 65)), est = T.some(t => G(t.g).tiers[t.tier].e);
-  lead.innerHTML = `<div class="facts"><div><b>${money(total)}</b><span>coût moyen</span></div><div><b>${nf(Math.max(1, r.use.bases + 1 > 1 && r.perTry < 1 ? 1 / r.perTry : 1), 0)}</b><span>bases utilisées en moyenne</span></div><div><b>${minL}</b><span>item level conseillé</span></div></div>${total > 500 ? `<p class="mid">Objet hors de portée pour la plupart des joueurs. ${souple() ? 'Accepte des tiers plus bas ou demande moins d’affixes au choix' : 'Accepte un tier plus bas ou passe en craft souple'} : le coût chute vite.</p>` : ''}${est ? '<p class="dim" id="sens">Le poids d’au moins un affixe visé est estimé, le coût l’est donc aussi.</p>' : ''}`;
-  renderBuy(); const at = planBStep(r); $('steps').innerHTML = r.steps.map((d, i) => stepHtml(d, r.steps[i + 1], i === at)).join('');
+  const total = last.total, own = !!last.start, minL = Math.max(...T.map(t => G(t.g).k === 'n' ? G(t.g).tiers[t.tier].l : G(t.g).k === 'e' ? 1 : 65)), est = T.some(t => G(t.g).tiers[t.tier].e);
+  lead.innerHTML = `${fromHtml(r, c)}<div class="facts"><div><b>${money(total)}</b><span>${own ? 'en moyenne pour finir ton objet' : 'coût moyen'}</span></div>${own ? `<div><b>${pct(r.from.save)}</b><span>de chances de finir sans changer de base</span></div>` : `<div><b>${nf(Math.max(1, r.use.bases + 1 > 1 && r.perTry < 1 ? 1 / r.perTry : 1), 0)}</b><span>bases utilisées en moyenne</span></div>`}<div><b>${minL}</b><span>item level conseillé</span></div></div>${total > 500 ? `<p class="mid">Objet hors de portée pour la plupart des joueurs. ${souple() ? 'Accepte des tiers plus bas ou demande moins d’affixes au choix' : 'Accepte un tier plus bas ou passe en craft souple'} : le coût chute vite.</p>` : ''}${est ? '<p class="dim" id="sens">Le poids d’au moins un affixe visé est estimé, le coût l’est donc aussi.</p>' : ''}`;
+  renderBuy(); const at = planBStep(r); $('steps').innerHTML = r.from?.done ? '<li><div>Ton objet de départ a déjà tout ce que tu vises. Passe aux finitions.</div></li>' : r.steps.map((d, i) => stepHtml(d, r.steps[i + 1], i === at)).join('');
   $('desec').innerHTML = desHtml(r, T, at);
   const mult = r.perTry < 1 ? 1 / r.perTry : 1, shop = Object.entries(r.use.mats).map(([n, q]) => [n, q * mult]).filter(a => a[1] >= .05).sort((a, b) => b[1] * (c.prices[b[0]] || 0) - a[1] * (c.prices[a[0]] || 0)).slice(0, 14);
   $('after').innerHTML = `<h3 style="margin-top:20px">Finitions</h3><ul>${finishing().map(x => `<li>${esc(x)}</li>`).join('')}</ul><details id="shop"><summary>Quantités moyennes à prévoir</summary><ul class="shop">${shop.map(a => LINE(...a)).join('')}</ul><p class="dim">C’est une moyenne, reprises comprises.</p></details>`;
@@ -260,9 +271,9 @@ async function renderRecipe() {
 const side = m => m.g ? G(m.g).s : m.s;
 /* Affixe voulu que ce mod empêche d'obtenir : même famille, mais tier trop bas ou variante différente. */
 const blocks = (m, T, mask) => { const g = m.g && G(m.g); return g ? T.findIndex((t, j) => t.f === g.f && t.s === g.s && !(mask >> j & 1)) : -1; };
-function toState() {
-  const T = need().map(engineTarget), o = { r: st.item.r, m: 0, k: 0, p: 0, s: 0, f: 0, d: 0, c: 0 };
-  for (const m of st.item.mods) { const g = m.g && G(m.g); let i = -1; if (g) i = T.findIndex((t, j) => t.k === g.k && t.s === g.s && t.f === g.f && t.g === g.g && !(o.m >> j & 1) && (g.k !== 'n' || g.tiers[m.tier].l >= t.minLevel)); const b = i < 0 ? blocks(m, T, 0) : -1; if (i >= 0) o.m |= 1 << i; else o[side(m)]++; if (b >= 0) o.k |= 1 << b; const code = i >= 0 ? i + 1 : b >= 0 ? E.JB + b : side(m) === 'p' ? E.JP : E.JS; if (m.fr) o.f = code; if (m.de) o.d = code; if (m.cr) o.c = code; }
+function toState(it = st.item) {
+  const T = need().map(engineTarget), o = { r: it.r, m: 0, k: 0, p: 0, s: 0, f: 0, d: 0, c: 0 };
+  for (const m of it.mods) { const g = m.g && G(m.g); let i = -1; if (g) i = T.findIndex((t, j) => t.k === g.k && t.s === g.s && t.f === g.f && t.g === g.g && !(o.m >> j & 1) && (g.k !== 'n' || g.tiers[m.tier].l >= t.minLevel)); const b = i < 0 ? blocks(m, T, 0) : -1; if (i >= 0) o.m |= 1 << i; else o[side(m)]++; if (b >= 0) o.k |= 1 << b; const code = i >= 0 ? i + 1 : b >= 0 ? E.JB + b : side(m) === 'p' ? E.JP : E.JS; if (m.fr) o.f = code; if (m.de) o.d = code; if (m.cr) o.c = code; }
   return o;
 }
 function applyState(n) {
@@ -277,27 +288,60 @@ function applyState(n) {
 }
 const STATE = [['Normal', []], ['Fractured', ['fr']], ['Desecrated', ['de']], ['Crafted', ['cr']], ['Fractured et Crafted', ['fr', 'cr']]];
 const kindOf = g => ({ g: g.id, tier: g.tiers.indexOf(reach(g)[0]), ...(g.k === 'd' || g.k === 'o' ? { de: 1 } : g.k === 'b' ? { fr: 1 } : g.k === 'e' ? { cr: 1 } : {}) });
-function renderMine() {
-  const it = st.item, cap = it.r === 0 ? 0 : it.r === 1 ? 1 : maxA();
-  const row = (m, i) => { const g = m.g && G(m.g), si = side(m), state = STATE.findIndex(x => ['fr', 'de', 'cr'].every(k => !!m[k] === x[1].includes(k))); return `<div class="mod"><div class="tags">${g ? (g.k === 'n' ? PoeItem.badge(m.tier) : `<span class="tag">${esc(srcOf(g))}</span>`) + PoeItem.pill(g) : '<span class="tier t5">?</span><small>Affixe non précisé</small>'}</div><button type="button" class="x ghost" data-del="${i}" aria-label="Retirer cet affixe">✕</button>${statSel('ms' + i, si, st.item.mods, m.g, `Autre ${si === 'p' ? 'préfixe' : 'suffixe'}, non précisé`)}<div class="row">${g ? tierSel('mt' + i, m) || `<span class="fixed">${esc(g.tiers[m.tier].t)}</span>` : ''}<select id="mf${i}" aria-label="État de l’affixe">${STATE.map(([n], k) => `<option value="${k}"${k === Math.max(state, 0) ? ' selected' : ''}>${n}</option>`).join('')}</select></div></div>`; };
-  const sec = (s, n) => { const l = it.mods.map((m, i) => [m, i]).filter(([m]) => side(m) === s), one = s === 'p' ? 'préfixe' : 'suffixe'; return cap ? `<section class="affixes ${s}"><div class="side"><b>${n}</b> <span>${l.length} / ${cap}</span></div>${l.map(a => row(...a)).join('')}${l.length < cap ? `<div class="mod new">${statSel('madd-' + s, s, st.item.mods, null, `Ajouter le ${one} obtenu…`, `<option value="?">Autre ${one}, non précisé</option>`)}</div>` : ''}</section>` : ''; };
-  $('mine').className = 'item r' + it.r;
-  $('mine').innerHTML = head(it.r) + props() + `<div class="side"><label class="check" for="rar">Rareté</label><select id="rar" style="width:auto">${['Normal', 'Magic', 'Rare'].map((n, i) => `<option value="${i}"${i === it.r ? ' selected' : ''}>${n}</option>`).join('')}</select><button type="button" data-undo ${hist.length ? '' : 'disabled'}>Annuler</button><button type="button" data-reset>Nouvelle base</button></div>` + sec('p', 'Préfixes') + sec('s', 'Suffixes');
+/* Affixes d'un objet, en menus déroulants. x : préfixe des identifiants, 'm' pour « Mon objet », 'b' pour l'objet de départ. */
+function editHtml(it, x) {
+  const cap = it.r === 0 ? 0 : it.r === 1 ? 1 : maxA();
+  const row = (m, i) => { const g = m.g && G(m.g), si = side(m), state = STATE.findIndex(x => ['fr', 'de', 'cr'].every(k => !!m[k] === x[1].includes(k))); return `<div class="mod"><div class="tags">${g ? (g.k === 'n' ? PoeItem.badge(m.tier) : `<span class="tag">${esc(srcOf(g))}</span>`) + PoeItem.pill(g) : '<span class="tier t5">?</span><small>Affixe non précisé</small>'}</div><button type="button" class="x ghost" data-del="${i}" aria-label="Retirer cet affixe">✕</button>${statSel(x + 's' + i, si, it.mods, m.g, `Autre ${si === 'p' ? 'préfixe' : 'suffixe'}, non précisé`)}<div class="row">${g ? tierSel(x + 't' + i, m) || `<span class="fixed">${esc(g.tiers[m.tier].t)}</span>` : ''}${it.r < 2 && x === 'b' ? '' : `<select id="${x}f${i}" aria-label="État de l’affixe">${STATE.map(([n], k) => `<option value="${k}"${k === Math.max(state, 0) ? ' selected' : ''}>${n}</option>`).join('')}</select>`}</div></div>`; };
+  const sec = (s, n) => { const l = it.mods.map((m, i) => [m, i]).filter(([m]) => side(m) === s), one = s === 'p' ? 'préfixe' : 'suffixe'; return cap ? `<section class="affixes ${s}"><div class="side"><b>${n}</b> <span>${l.length} / ${cap}</span></div>${l.map(a => row(...a)).join('')}${l.length < cap ? `<div class="mod new">${statSel(x + 'add-' + s, s, it.mods, null, `Ajouter le ${one}${x === 'm' ? ' obtenu' : ''}…`, `<option value="?">Autre ${one}, non précisé</option>`)}</div>` : ''}</section>` : ''; };
+  return sec('p', 'Préfixes') + sec('s', 'Suffixes');
 }
+function renderMine() {
+  const it = st.item;
+  $('mine').className = 'item r' + it.r;
+  $('mine').innerHTML = head(it.r) + props() + `<div class="side"><label class="check" for="rar">Rareté</label><select id="rar" style="width:auto">${['Normal', 'Magic', 'Rare'].map((n, i) => `<option value="${i}"${i === it.r ? ' selected' : ''}>${n}</option>`).join('')}</select><button type="button" data-undo ${hist.length ? '' : 'disabled'}>Annuler</button>${started() && !atStart() ? '<button type="button" data-tostart>Objet de départ</button>' : ''}<button type="button" data-reset>Nouvelle base</button></div>` + editHtml(it, 'm');
+}
+/* ---------- point de départ ---------- */
+const targetOf = m => { const g = m.g && G(m.g); return g ? need().find(t => t.g === m.g && (g.k !== 'n' || m.tier <= t.tier)) : null; };
+function renderStart() {
+  const it = st.start; document.querySelectorAll('#from button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.f === it.r));
+  if (!it.r) { $('startitem').innerHTML = ''; return; }
+  const out = it.mods.map((m, i) => [m, i]).filter(([m]) => m.g && !targetOf(m)).map(([m, i]) => { const t = need().find(t => G(t.g).f === G(m.g).f && G(t.g).s === G(m.g).s); return `<p><b>${esc(short(G(m.g)))} T${m.tier + 1}</b> ${t ? 'bloque l’affixe que tu vises : il faudra le retirer.' : 'n’est pas dans ton objet visé : il compte comme un raté.'}</p><div class="outs"><button type="button" data-want="${i}">Viser cet affixe</button></div>`; });
+  $('startitem').innerHTML = `<article class="item r${it.r}">${head(it.r)}${editHtml(it, 'b')}</article>${out.length ? `<div class="aside">${out.join('')}</div>` : ''}<p class="dim">${it.mods.length ? 'Cet objet est aussi repris dans « Mon objet en jeu », où tu notes chaque résultat.' : 'Indique ses affixes ici, ou <a href="#pastebox">colle le texte copié en jeu</a>.'}</p>`;
+}
+/* Tout changement de l'objet de départ remet « Mon objet » au départ ; « Annuler » le rétablit. */
+const setStart = f => { hist.push(JSON.stringify(st.item)); f(st.start); const spent = st.item.spent; st.item = started() ? structuredClone(st.start) : blank(); if (spent) st.item.spent = spent; st.variant = null; render(); };
+const cutMods = it => { const c = it.r === 0 ? 0 : it.r === 1 ? 1 : maxA(); for (const s of ['p', 's']) while (it.mods.filter(m => side(m) === s).length > c) it.mods.splice(it.mods.findLastIndex(m => side(m) === s), 1); };
+$('from').addEventListener('click', e => { const b = e.target.closest('button'); if (b && +b.dataset.f !== st.start.r) setStart(it => { it.r = +b.dataset.f; if (it.r === 1) it.mods.forEach(m => { delete m.fr; delete m.de; delete m.cr; }); cutMods(it); }); });
+$('startitem').addEventListener('change', e => { const f = editChange(e.target, st.start, 'b'); if (f) setStart(f); });
+$('startitem').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; if (b.dataset.del) return setStart(it => it.mods.splice(+b.dataset.del, 1));
+  const m = st.start.mods[b.dataset.want]; if (!m) return; const g = G(m.g), kept = t => st.start.mods.some(x => x.g === t.g);
+  // l'affixe devient obligatoire ; s'il n'y a plus de place de ce côté, il remplace le dernier affixe que l'objet n'a pas
+  st.targets = st.targets.filter(t => !(G(t.g).f === g.f && G(t.g).s === g.s)); const l = () => st.targets.filter(t => G(t.g).s === g.s && (!souple() || t.role === 'req')), drop = () => l().filter(t => !kept(t)).at(-1) || l().at(-1);
+  while (l().length >= maxA()) st.targets.splice(st.targets.indexOf(drop()), 1);
+  st.targets.push({ g: m.g, tier: m.tier, role: 'req' }); while (need().length < st.targets.filter(t => t.role !== 'opt').length) st.targets.splice(st.targets.findLastIndex(t => t.role === 'any'), 1);
+  st.preset = null; st.variant = null; render();
+});
 const touch = f => { hist.push(JSON.stringify(st.item)); f(); render(); };
 $('mine').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if ('undo' in d && hist.length) { st.item = JSON.parse(hist.pop()); render(); }
   if ('reset' in d) touch(() => st.item = blank(1));
+  if ('tostart' in d) touch(() => st.item = { ...structuredClone(st.start), ...(st.item.spent ? { spent: st.item.spent } : {}) });
   if (d.del) touch(() => st.item.mods.splice(+d.del, 1));
 });
 $('mine').addEventListener('change', e => {
   const id = e.target.id; if (id === 'rar') return touch(() => { const r = +e.target.value, c = r === 0 ? 0 : r === 1 ? 1 : 3; st.item.r = r; for (const s of ['p', 's']) while (st.item.mods.filter(m => side(m) === s).length > c) st.item.mods.splice(st.item.mods.findLastIndex(m => side(m) === s), 1); });
-  let m = id.match(/^mt(\d+)$/); if (m) return touch(() => st.item.mods[+m[1]].tier = +e.target.value);
-  m = id.match(/^mf(\d+)$/); if (m) return touch(() => { const f = STATE[+e.target.value][1]; st.item.mods.forEach((x, i) => { for (const k of ['fr', 'de', 'cr']) if (i === +m[1]) { if (f.includes(k)) x[k] = 1; else delete x[k]; } else if (f.includes(k)) delete x[k]; }); });
-  const v = e.target.value; m = id.match(/^madd-([ps])$/); if (m) { const s = m[1]; if (v) touch(() => st.item.mods.push(v === '?' ? { s } : kindOf(G(v)))); return; }
-  m = id.match(/^ms(\d+)$/); if (m) touch(() => { const o = st.item.mods[+m[1]]; st.item.mods[+m[1]] = v ? kindOf(G(v)) : { s: side(o) }; });
+  const f = editChange(e.target, st.item, 'm'); if (f) touch(() => f(st.item));
 });
+/* Modification demandée par un menu de l'éditeur, ou null. */
+function editChange(el, item, x) {
+  const v = el.value, m = el.id.match(/^([mb])(add-|[stf])([ps]|\d+)$/); if (!m || m[1] !== x) return null; const k = m[2], i = +m[3];
+  if (k === 't') return it => { it.mods[i].tier = +v; };
+  if (k === 'f') return it => { const f = STATE[+v][1]; it.mods.forEach((o, j) => { for (const k of ['fr', 'de', 'cr']) if (j === i) { if (f.includes(k)) o[k] = 1; else delete o[k]; } else if (f.includes(k)) delete o[k]; }); };
+  if (k === 'add-') return v ? it => { it.mods.push(v === '?' ? { s: m[3] } : kindOf(G(v))); } : null;
+  return it => { it.mods[i] = v ? kindOf(G(v)) : { s: side(it.mods[i]) }; };
+}
 let outs = [], actCost = 0;
 function outLabel(o, from) {
   if (o.restart && !o.state) return 'Raté, l’objet est perdu pour ce craft'; const n = o.state, a = [];
@@ -408,16 +452,17 @@ function renderPlan() {
 const chance = p => p < .25 ? 'bad' : p < .6 ? 'mid' : 'good';
 const METHOD = { best: ['La moins chère', 'Le plus petit coût moyen.'], few: ['Le moins de bases', 'Moins de manipulations et de bases à acheter, orbes plus chères.'], simple: ['La plus simple', 'Sans omen, désécration, Fracturing Orb ni Reforging Bench.'] };
 async function extras(my, c, T, est) {
-  const plain = { ...c, disabled: st.off, effort: 0 }, r = await side2.job({ type: 'compare', cfg: plain }); if (my !== seq) return;
-  const B = budgetDiv(), cur = st.variant?.id || 'best', score = x => B ? -E.within(x.q, B - c.baseCost) : x.q[180];
+  const { base: b0, start } = last, plain = { ...c, disabled: st.off, effort: 0 }, r = await side2.job({ type: 'compare', cfg: plain, start }); if (my !== seq) return;
+  const B = budgetDiv(), cur = st.variant?.id || 'best', score = x => B ? -E.within(x.q, B - b0) : x.q[180];
   if (r.ok) {
     const safe = [...r.rows].sort((a, b) => score(a) - score(b))[0];
-    $('compare').innerHTML = `<h3>Choisir une méthode</h3><div class="cmp">${r.rows.map(x => `<div class="${x.id === cur ? 'on' : ''}"><b>${METHOD[x.id][0]}</b>${x === safe && r.rows.length > 1 ? `<span class="tag">${B ? 'Meilleures chances' : 'Moins risquée'}</span>` : ''}<p>${METHOD[x.id][1]}</p><p>${money(x.x + c.baseCost)} en moyenne, ${nf(Math.max(1, x.bases), 0)} base${x.bases >= 1.5 ? 's' : ''}<br>${B ? `${pct(E.within(x.q, B - c.baseCost))} de chances avec ton budget` : `9 fois sur 10 sous ${money(x.q[180] + c.baseCost)}`}</p>${x.id === cur ? '<span class="dim">Recette affichée</span>' : `<button type="button" data-v="${x.id}">Afficher cette recette</button>`}</div>`).join('')}</div>`;
+    $('compare').innerHTML = `<h3>Choisir une méthode</h3><div class="cmp">${r.rows.map(x => `<div class="${x.id === cur ? 'on' : ''}"><b>${METHOD[x.id][0]}</b>${x === safe && r.rows.length > 1 ? `<span class="tag">${B ? 'Meilleures chances' : 'Moins risquée'}</span>` : ''}<p>${METHOD[x.id][1]}</p><p>${money(x.x + b0)} en moyenne, ${start ? x.bases < .05 ? 'sans autre base' : `${nf(x.bases, x.bases < 10 ? 1 : 0)} base${x.bases >= 2 ? 's' : ''} blanche${x.bases >= 2 ? 's' : ''} en plus` : `${nf(Math.max(1, x.bases), 0)} base${x.bases >= 1.5 ? 's' : ''}`}<br>${B ? `${pct(E.within(x.q, B - b0))} de chances avec ton budget` : `9 fois sur 10 sous ${money(x.q[180] + b0)}`}</p>${x.id === cur ? '<span class="dim">Recette affichée</span>' : `<button type="button" data-v="${x.id}">Afficher cette recette</button>`}</div>`).join('')}</div>`;
     rows = r.rows;
   } else $('compare').innerHTML = '';
-  if (est) { const s = await side2.job({ type: 'sens', cfg: plain }); if (my !== seq) return; const b = $('sens'); if (b && s.ok) b.textContent = `Le poids d’au moins un affixe visé est estimé. S’il est faux de moitié en plus ou en moins, le coût moyen reste entre ${money(s.lo + c.baseCost)} et ${money(s.hi + c.baseCost)}.`; }
-  if (T.some(t => G(t.g).k === 'd')) { const z = await side2.job({ type: 'rare', cfg: plain }); if (my !== seq) return; if (z.ok && $('rare')) $('rare').textContent += ` Si le tien est cinq fois plus rare, le coût moyen passe à ${money(z.x + c.baseCost)}.`; }
+  if (est) { const s = await side2.job({ type: 'sens', cfg: plain, start }); if (my !== seq) return; const b = $('sens'); if (b && s.ok) b.textContent = `Le poids d’au moins un affixe visé est estimé. S’il est faux de moitié en plus ou en moins, le coût moyen reste entre ${money(s.lo + b0)} et ${money(s.hi + b0)}.`; }
+  if (T.some(t => G(t.g).k === 'd')) { const z = await side2.job({ type: 'rare', cfg: plain, start }); if (my !== seq) return; if (z.ok && $('rare')) $('rare').textContent += ` Si le tien est cinq fois plus rare, le coût moyen passe à ${money(z.x + b0)}.`; }
   await renderProfit(my); if (my !== seq) return;
+  if (start) { $('starts').innerHTML = ''; return; }
   // bases déjà commencées : Magic avec un affixe visé, ou Rare avec cet affixe fracturé et 3 ratés
   const jw = cls.group === 'jewel', states = [], meta = [];
   T.forEach((t, i) => { if (G(t.g).k !== 'n') return; const s = G(t.g).s; states.push({ r: 1, m: 1 << i, p: 0, s: 0, f: 0, d: 0, c: 0 }); meta.push([t, 'magic']); states.push({ r: 2, m: 1 << i, p: jw ? (s === 'p' ? 1 : 2) : s === 'p' ? 1 : 2, s: jw ? (s === 's' ? 1 : 2) : s === 's' ? 1 : 2, f: i + 1, d: 0, c: 0 }); meta.push([t, 'rare']); });
@@ -461,7 +506,7 @@ function renderCrafts() {
 document.addEventListener('submit', e => { if (e.target.id !== 'addspent') return; e.preventDefault(); const v = toDiv(e.target.querySelector('input').value, e.target.querySelector('select').value); if (!v) return; touch(() => st.item.spent = { v: Math.max(0, spent() + v), n: (st.item.spent?.n || 0) + 1 }); });
 $('crafts').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.c === 'save') { const id = Date.now().toString(36); st.cid = id; db.crafts.push({ id, ts: Date.now(), name: `${base.n} · ${souple() ? 'souple' : 'recherché'}`, info: ideal().map(t => `${short(G(t.g))} T${t.tier + 1}`).join(', '), st: snapshot(), ...(last ? { cost: last.total } : {}) }); const ok = saveDb(); if (rid) { PoeMemory.forget('craft', rid); rid = null; } shareNote = ok ? 'Craft enregistré dans ce navigateur.' : 'Ce navigateur refuse l’enregistrement (navigation privée ou espace plein). Utilise le partage pour garder ce craft.'; render(); setTimeout(() => shareNote = '', 3000); }
+  if (d.c === 'save') { const id = Date.now().toString(36); st.cid = id; db.crafts.push({ id, ts: Date.now(), name: craftName(), info: ideal().map(t => `${short(G(t.g))} T${t.tier + 1}`).join(', '), st: snapshot(), ...(last ? { cost: last.total } : {}) }); const ok = saveDb(); if (rid) { PoeMemory.forget('craft', rid); rid = null; } shareNote = ok ? 'Craft enregistré dans ce navigateur.' : 'Ce navigateur refuse l’enregistrement (navigation privée ou espace plein). Utilise le partage pour garder ce craft.'; render(); setTimeout(() => shareNote = '', 3000); }
   if (d.open) { const c = db.crafts.find(c => c.id === d.open); if (!c) return; save(); rid = null; await open(c.st, c.id); }
   if (d.rm) { if (b.dataset.sure) { db.crafts = db.crafts.filter(c => c.id !== d.rm); if (st.cid === d.rm) st.cid = null; saveDb(); renderCrafts(); save(); } else { b.dataset.sure = 1; b.textContent = 'Confirmer la suppression'; } }
   if (d.c === 'share') {
@@ -473,8 +518,9 @@ $('crafts').addEventListener('click', async e => {
 /* ---------- recherches récentes : chaque objectif calculé est gardé, sauf s'il fait déjà partie d'un craft enregistré ---------- */
 let used = false, rid = null;   // used : l'utilisateur a agi, l'objet affiché à l'ouverture n'est pas une recherche
 for (const t of ['change', 'click']) for (const id of ['objectif', 'suivi', 'results']) $(id).addEventListener(t, () => used = true, true);
+const craftName = () => `${base.n} · ${souple() ? 'souple' : 'recherché'}${started() ? `, depuis un ${st.start.r === 1 ? 'Magic' : 'Rare'}` : ''}`;
 function remember() {
-  if (used && !st.cid) { const o = snapshot(); delete o.alt; rid = PoeMemory.remember('craft', rid, { key: signature(need()) + st.mode, name: `${base.n} · ${souple() ? 'souple' : 'recherché'}`, info: ideal().map(t => `${short(G(t.g))} T${t.tier + 1}`).join(', '), cost: last.total, st: o }); }
+  if (used && !st.cid) { const o = snapshot(); delete o.alt; rid = PoeMemory.remember('craft', rid, { key: signature(need()) + st.mode + (started() ? JSON.stringify([st.start.r, st.start.mods]) : ''), name: craftName(), info: ideal().map(t => `${short(G(t.g))} T${t.tier + 1}`).join(', '), cost: last.total, st: o }); }
   renderRecents();
 }
 function renderRecents() {
@@ -519,19 +565,20 @@ const arr2 = v => (Array.isArray(v) ? v : []).filter(k => METHODS.some(m => m[0]
 const shareUrl = () => { const o = snapshot(); delete o.alt; delete o.variant; delete o.budget; if (o.item) delete o.item.spent; return location.href.split('#')[0] + '#c=' + btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 PoeFeedback.context = () => {
   if (!base) return { text: 'Page : Craft' }; const line = t => t.g && G(t.g) ? `${G(t.g).tiers[t.tier].t} (T${t.tier + 1})` : 'non précisé';
-  return { text: `Page : Craft\nBase : ${base.n}, item level ${st.ilvl}, craft ${souple() ? 'souple' : 'recherché'}\nVisé : ${need().map(line).join(' ; ') || 'rien'}${st.item.mods.length ? `\nObjet : ${st.item.mods.map(line).join(' ; ')}` : ''}${last ? `\nCoût moyen affiché : ${money(last.total)}` : ''}\nPrix du ${idx.date}`, link: shareUrl() };
+  return { text: `Page : Craft\nBase : ${base.n}, item level ${st.ilvl}, craft ${souple() ? 'souple' : 'recherché'}\nVisé : ${need().map(line).join(' ; ') || 'rien'}${st.item.mods.length ? `\nObjet : ${st.item.mods.map(line).join(' ; ')}` : ''}${last ? `\nCoût moyen affiché : ${money(last.total)}` : ''}${started() ? `\nDépart : ${['', 'Magic', 'Rare'][st.start.r]} avec ${st.start.mods.map(line).join(' ; ')}` : ''}\nPrix du ${idx.date}`, link: shareUrl() };
 };
 
 /* Un lien partagé vient de l'extérieur : on ne garde que les champs attendus, avec le bon type. */
 function clean(s) {
   const int = (v, a, b, d) => Number.isFinite(+v) ? Math.min(b, Math.max(a, Math.round(+v))) : d, str = v => typeof v === 'string' ? v.slice(0, 200) : '';
   const tg = l => (Array.isArray(l) ? l : []).slice(0, 10).filter(t => t && typeof t.g === 'string').map(t => ({ g: str(t.g), tier: int(t.tier, 0, 40, 0), role: ['req', 'any', 'opt'].includes(t.role) ? t.role : 'req' }));
-  const it = s.item || {}, sp = it.spent, num = v => Number.isFinite(+v) && +v > 0 ? +v : 0;
+  const sp = s.item?.spent, num = v => Number.isFinite(+v) && +v > 0 ? +v : 0;
+  const thing = o => { const it = o || {}; return { r: int(it.r, 0, 2, 0), mods: (Array.isArray(it.mods) ? it.mods : []).slice(0, 6).map(m => ({ ...(typeof m?.g === 'string' ? { g: str(m.g), tier: int(m.tier, 0, 40, 0) } : { s: m?.s === 's' ? 's' : 'p' }), ...(m?.fr ? { fr: 1 } : {}), ...(m?.de ? { de: 1 } : {}), ...(m?.cr ? { cr: 1 } : {}) })) }; };
   return {
     base: str(s.base), cls: str(s.cls), ilvl: int(s.ilvl, 1, 100, 82), mode: s.mode === 'souple' ? 'souple' : 'strict', preset: Number.isInteger(s.preset) ? s.preset : null, targets: tg(s.targets),
     alt: Object.fromEntries(['strict', 'souple'].filter(k => s.alt?.[k]).map(k => [k, tg(s.alt[k])])), any: { p: int(s.any?.p, 1, 3, 1), s: int(s.any?.s, 1, 3, 2) }, budget: num(s.budget) || null, unit: MULT[s.unit] ? s.unit : 'div',
     variant: s.variant && METHOD[s.variant.id] ? { id: s.variant.id, off: s.variant.id === 'simple' ? ['omen', 'desecrate', 'forge', 'blood', 'fracture', 'catalyse'] : [], effort: s.variant.id === 'few' ? num(s.variant.effort) : 0 } : null,
-    item: { r: int(it.r, 0, 2, 0), mods: (Array.isArray(it.mods) ? it.mods : []).slice(0, 6).map(m => ({ ...(typeof m?.g === 'string' ? { g: str(m.g), tier: int(m.tier, 0, 40, 0) } : { s: m?.s === 's' ? 's' : 'p' }), ...(m?.fr ? { fr: 1 } : {}), ...(m?.de ? { de: 1 } : {}), ...(m?.cr ? { cr: 1 } : {}) })), ...(sp ? { spent: { v: num(sp.v), n: int(sp.n, 0, 1e6, 0) } } : {}) }
+    start: thing(s.start), item: { ...thing(s.item), ...(sp ? { spent: { v: num(sp.v), n: int(sp.n, 0, 1e6, 0) } } : {}) }
   };
 }
 function readShare() {
@@ -546,10 +593,10 @@ $('budget').addEventListener('change', () => { st.budget = parseFloat($('budget'
 $('readpaste').addEventListener('click', async () => {
   const raw = $('paste').value, msg = $('pastemsg'); if (!raw.trim()) { msg.textContent = 'Colle d’abord le texte de l’objet.'; return; }
   const h = PoeItem.header(raw, idx.classes); if (!h) { msg.textContent = 'Base non reconnue. Le texte doit venir du jeu en anglais.'; return; }
-  if (h.cls.id !== st.cls) { st.cls = h.cls.id; st.targets = []; st.alt = {}; st.preset = null; } st.cid = null; st.variant = null; st.base = h.base.n; if (h.ilvl) { st.ilvl = h.ilvl; $('ilvl').value = st.ilvl; } st.item = { r: h.r, mods: [] }; await loadCls();
+  if (h.cls.id !== st.cls) { st.cls = h.cls.id; st.targets = []; st.alt = {}; st.preset = null; } st.cid = null; st.variant = null; st.base = h.base.n; if (h.ilvl) { st.ilvl = h.ilvl; $('ilvl').value = st.ilvl; } const first = atStart(); if (first) st.start = { r: h.r, mods: [] }; st.item = { r: h.r, mods: [] }; await loadCls();
   const { out, miss } = PoeItem.mods(raw, groups);
   for (const s of ['p', 's']) while (out.filter(m => side(m) === s).length > maxA()) out.splice(out.findLastIndex(m => side(m) === s), 1);
-  st.item.mods = out; hist = []; msg.textContent = out.length ? `${out.length - miss.length} affixe${out.length - miss.length > 1 ? 's' : ''} reconnu${out.length - miss.length > 1 ? 's' : ''}${miss.length ? `, non reconnus : ${miss.join(' ; ')}` : ''}.` : 'Aucun affixe lu. Utilise Ctrl+Alt+C, qui copie les préfixes et suffixes détaillés.'; render();
+  st.item = { r: h.r, mods: out }; if (first) st.start = structuredClone({ r: h.r, mods: out }); hist = []; msg.textContent = out.length ? `${out.length - miss.length} affixe${out.length - miss.length > 1 ? 's' : ''} reconnu${out.length - miss.length > 1 ? 's' : ''}${miss.length ? `, non reconnus : ${miss.join(' ; ')}` : ''}.` : 'Aucun affixe lu. Utilise Ctrl+Alt+C, qui copie les préfixes et suffixes détaillés.'; render();
 });
 
 /* ---------- méthodes et prix ---------- */
@@ -573,7 +620,7 @@ $('prices').addEventListener('change', e => { const n = e.target.dataset.n, v = 
 $('basecost').addEventListener('change', e => { st.baseEx = Math.max(0, parseFloat(e.target.value) || 0); render(); });
 $('ilvl').addEventListener('change', e => { st.ilvl = Math.min(100, Math.max(1, parseInt(e.target.value) || 82)); e.target.value = st.ilvl; refreshLevel(); });
 
-function render() { renderCard(); renderMine(); save(); clearTimeout(timer); $('recette').classList.add('busy'); seq++; timer = setTimeout(renderRecipe, 120); }
+function render() { renderCard(); renderStart(); renderMine(); save(); clearTimeout(timer); $('recette').classList.add('busy'); seq++; timer = setTimeout(renderRecipe, 120); }
 async function start(d) {
   try { const s = d?.st || stored(KEY); if (s?.cls) st = { ...st, ...clean(s), off: s.off || [], prices: s.prices || {}, baseEx: s.baseEx ?? 6, cid: s.cid || null }; const k = stored(KEYDB); if (k?.crafts) db = { crafts: k.crafts, obs: k.obs || [] }; } catch { }
   readShare();

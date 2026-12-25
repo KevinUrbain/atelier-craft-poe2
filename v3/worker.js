@@ -12,31 +12,44 @@ if (typeof importScripts === 'function') importScripts('engine.js');
   }
   const strip = d => { if (d && d.outs) d.outs = d.outs.slice().sort((a, b) => b.p - a.p); return d; };
   const bases = S => 1 / Math.max(S.perTry, 1e-15);
-  const row = (id, S, extra) => ({ id, x: S.x, bases: bases(S), q: PoeEngine.risk(S, 0, S.M.baseCost, 250).q, ...extra });
+  /* Point de départ : base blanche (état 0), ou objet réel du joueur (m.start). Pour un objet, le coût moyen comprend
+     les bases blanches rachetées si l'objet est perdu ; pour une base blanche, la première base est comptée par la page. */
+  const at = (S, m) => m.start ? S.ids.get(S.M.enc(m.start)) : 0;
+  const cost = (S, i) => i ? S.V[i] : S.x;
+  const row = (id, S, i, extra) => ({ id, x: cost(S, i), bases: i ? S.B[i] * bases(S) : bases(S), q: PoeEngine.risk(S, i, S.M.baseCost, 250).q, ...extra });
+  /* Quantités par base blanche utilisée, comme consumption : la page les multiplie par 1 / perTry. */
+  function usage(S, i) {
+    const a = PoeEngine.consumption(S, 0); if (!i) return a; const b = PoeEngine.consumption(S, i), t = S.perTry, B = S.B[i], mats = {};
+    for (const k of new Set([...Object.keys(a.mats), ...Object.keys(b.mats)])) mats[k] = (b.mats[k] || 0) * t + (a.mats[k] || 0) * B;
+    return { mats, bases: B, n: b.n.map((v, k) => v * t + a.n[k] * B) };
+  }
   const JOBS = {
     cost: (m, S) => ({ ok: true, x: S.x }),
-    solve: (m, S) => { const { n, ...use } = PoeEngine.consumption(S, 0), steps = PoeEngine.recipe(S, 0).map(strip), ds = steps.find(d => d.type === 'desecrate'); return { ok: true, x: S.x, perTry: S.perTry, N: S.N, steps, use, des: PoeEngine.desecration(S, { ...use, n }, ds ? S.ids.get(S.M.enc(ds.state)) : -1), q: PoeEngine.risk(S, 0).q }; },
+    solve: (m, S) => {
+      let i = at(S, m); const done = !S.acts[i], again = !done && S.pi[i] < 0, from = i ? { v: S.V[i], save: 1 - S.B[i], bases: S.B[i] * bases(S), worth: S.x + S.M.baseCost - S.V[i], done, again } : null; if (again) i = 0;   // repartir d'une base blanche coûte moins cher
+      const { n, ...use } = usage(S, i), steps = PoeEngine.recipe(S, i).map(strip), ds = steps.find(d => d.type === 'desecrate'); return { ok: true, x: S.x, from, perTry: S.perTry, N: S.N, steps, use, des: PoeEngine.desecration(S, { ...use, n }, ds ? S.ids.get(S.M.enc(ds.state)) : -1), q: PoeEngine.risk(S, i).q };
+    },
     advise: (m, S) => { const id = S.ids.get(S.M.enc(m.state)); return { ok: true, x: S.x, d: strip(PoeEngine.describe(S, id)), q: PoeEngine.risk(S, id, S.M.baseCost, 200).q }; },
     /* Trois façons de faire : la moins chère, celle qui use le moins de bases, celle sans omen ni mécanique avancée. */
     compare: (m, S) => {
-      const out = [row('best', S, { off: [], effort: 0 })];
-      const effort = 4 * S.x / bases(S), few = get({ ...m.cfg, effort });
-      if (few.ok && bases(few) < bases(S) * .8) out.push(row('few', few, { off: [], effort }));
-      const off = ['omen', 'desecrate', 'forge', 'blood', 'fracture', 'catalyse'], simple = get({ ...m.cfg, disabled: [...m.cfg.disabled, ...off] });
-      if (simple.ok) out.push(row('simple', simple, { off, effort: 0 }));
+      const i = at(S, m), ex = m.start ? [m.start] : [], out = [row('best', S, i, { off: [], effort: 0 })];
+      const effort = 4 * S.x / bases(S), few = get({ ...m.cfg, effort }, ex);
+      if (few.ok && bases(few) < bases(S) * .8) out.push(row('few', few, at(few, m), { off: [], effort }));
+      const off = ['omen', 'desecrate', 'forge', 'blood', 'fracture', 'catalyse'], simple = get({ ...m.cfg, disabled: [...m.cfg.disabled, ...off] }, ex);
+      if (simple.ok) out.push(row('simple', simple, at(simple, m), { off, effort: 0 }));
       return { ok: true, rows: out };
     },
     /* Prix maximal d'une base déjà commencée : ce qu'elle fait économiser par rapport à une base blanche. */
     starts: (m, S) => ({ ok: true, list: m.states.map((s, i) => ({ i, worth: S.x + S.M.baseCost - S.V[S.ids.get(S.M.enc(s))] })) }),
     /* Coût si l'affixe exclusif visé sort cinq fois moins souvent que la moyenne. */
-    rare: (m, S) => { const r = get({ ...m.cfg, rare: .2 }); return { ok: r.ok, x: r.x }; },
+    rare: (m, S) => { const r = get({ ...m.cfg, rare: .2 }, m.start && [m.start]); return { ok: r.ok, x: r.ok ? cost(r, at(r, m)) : 0 }; },
     /* Effet d'une erreur sur les poids estimés. */
-    sens: (m, S) => { const l = [1 / 1.5, 1.5].map(hitMul => get({ ...m.cfg, hitMul })).filter(s => s.ok).map(s => s.x); return { ok: l.length === 2, lo: Math.min(S.x, ...l), hi: Math.max(S.x, ...l) }; }
+    sens: (m, S) => { const l = [1 / 1.5, 1.5].map(hitMul => get({ ...m.cfg, hitMul }, m.start && [m.start])).filter(s => s.ok).map(s => cost(s, at(s, m))), x = cost(S, at(S, m)); return { ok: l.length === 2, lo: Math.min(x, ...l), hi: Math.max(x, ...l) }; }
   };
   root.PoeJob = function (m) {
     // coût moyen de plusieurs bases Magic, sans passer par la mémoire des recettes
     if (m.type === 'magic') return { ok: true, list: m.lists.map(targets => { const S = PoeEngine.solve({ ...m.cfg, targets }); return S.ok ? S.x + m.cfg.baseCost : null; }) };
-    const S = get(m.cfg, m.states || (m.state ? [m.state] : [])); if (!S.ok) return { ok: false };
+    const S = get(m.cfg, [...(m.states || []), ...(m.state ? [m.state] : []), ...(m.start ? [m.start] : [])]); if (!S.ok) return { ok: false };
     return JOBS[m.type](m, S);
   };
   if (typeof importScripts === 'function') root.onmessage = e => { let r; try { r = PoeJob(e.data); } catch (x) { r = { ok: false, error: String(x && x.message || x) }; } root.postMessage({ id: e.data.id, r }); };

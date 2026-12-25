@@ -78,6 +78,7 @@ const mats = m => esc(Object.entries(m).map(([n, q]) => (q > 1 ? q + ' × ' : ''
 /* Lien vers la page de craft, avec cette base et l'objet Rare conseillé. */
 function craftLink(items, P) {
   const o = { base: st.base, cls: st.cls, ilvl: st.ilvl, mode: 'souple', preset: null, targets: P.list.map(t => ({ g: t.g.id, tier: t.tier, role: t.role })), any: { p: P.any.p || 1, s: P.any.s || 1 }, item: { r: 1, mods: items.map(x => ({ g: x.g.id, tier: x.tier })) } };
+  o.start = o.item;   // la recette part de cette base
   return './#c=' + btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 async function check() {
