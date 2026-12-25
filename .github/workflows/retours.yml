@@ -3,10 +3,12 @@ name: Retours des utilisateurs
 on:
   issues:
     types: [opened, edited, closed, reopened, deleted]
+  schedule:
+    - cron: '47 */3 * * *' # réponses du Google Form, toutes les 3 heures
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [.github/workflows/retours.yml, tools/feedback.py]
+    paths: [.github/workflows/retours.yml, tools/feedback.py, v3/data/feedback.json]
 
 permissions:
   contents: write
@@ -22,7 +24,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      # le texte des issues n'est jamais placé dans une commande : le script le lit par l'API
+      # le texte des visiteurs n'est jamais placé dans une commande : le script le lit par l'API
       - run: python3 tools/feedback.py
         env:
           GH_TOKEN: ${{ github.token }}
