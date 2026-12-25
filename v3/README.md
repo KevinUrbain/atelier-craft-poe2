@@ -26,3 +26,4 @@ Le stockage du navigateur est séparé de la version 1 (`atelier-poe2-v3`, `atel
 - Affixes, tiers, rôles et états se choisissent dans des menus déroulants (`PoeItem.options`).
 - À la première ouverture, les crafts et réglages de la version 2 sont copiés. Ensuite, chaque version garde les siens.
 - Désécration : étape numérotée quand la recette passe par elle, sinon section « Plan B » avec le cas le plus fréquent, l'étape concernée et les quatre issues possibles (`results` dans `engine.js`).
+- Limites d'item level (25/12/2026) : Crimson Iron, Scarlet Hide et Vermilion Gold ne marchent pas au-dessus de 64 (`FORGE_MAX`), relevé en jeu par Kev et confirmé par plusieurs guides ; Bloodvials à partir de 65 ; Sanguar Resin, Thread et Oil jusqu'à 35 (hors calcul). Aucune limite trouvée pour Raw Bloodstone. Les versions 1 et 2 ne connaissent pas ces limites.

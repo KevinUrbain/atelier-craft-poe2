@@ -16,6 +16,8 @@
     weapon: ['Crimson Iron', 'Sanguine Iron', 'Sovereign Iron'], armour: ['Scarlet Hide', 'Incurable Hide', 'Undying Hide'],
     jewellery: ['Vermilion Gold', 'Auric Gold', 'Eternal Gold'], jewel: ['Raw Bloodstone']
   };
+  // Crimson Iron, Scarlet Hide et Vermilion Gold : item level 64 maximum. Aucune limite connue pour Raw Bloodstone ni pour les versions supérieures.
+  const FORGE_MAX = 64, tooHigh = (group, i, ilvl) => i === 0 && group !== 'jewel' && ilvl > FORGE_MAX;
   const BONE = { weapon: 'Jawbone', armour: 'Rib', jewellery: 'Collarbone', jewel: 'Cranium' };
   const LORD = { amanamu: 'Omen of the Liege', ulaman: 'Omen of the Sovereign', kurgal: 'Omen of the Blackblooded' };
 
@@ -123,7 +125,7 @@
     const ess = T.map(t => essencesFor(mods, t));
     const des = [0, 1].map(s => { const seen = new Set(); return mods.filter(m => m.k === 'd' && (m.s === 'p' ? 0 : 1) === s && m.l <= ilvl && !seen.has(m.t) && seen.add(m.t)); });
     const oth = [0, 1].map(s => mods.filter(m => m.k === 'o' && (m.s === 'p' ? 0 : 1) === s));
-    const blood = mods.filter(m => m.k === 'b');
+    const blood = mods.filter(m => m.k === 'b' && m.l <= ilvl);   // niveau 65 minimum
 
     const enc = o => ((((((o.r * 256 + o.m) * 4 + o.p) * 4 + o.s) * 12 + o.f) * 12 + o.d) * 12 + o.c);
     const dec = k => { const o = {}; o.c = k % 12; k = Math.floor(k / 12); o.d = k % 12; k = Math.floor(k / 12); o.f = k % 12; k = Math.floor(k / 12); o.s = k % 4; k = k >> 2; o.p = k % 4; k = k >> 2; o.m = k % 256; o.r = k >> 8; return o; };
@@ -261,7 +263,7 @@
         const need = [0, 1].map(s => { let n = 0; for (let i = 0; i < nT; i++) if (goal.req >> i & 1 && !(o.m >> i & 1) && side[i] === s) n++; for (const g of goal.any) if (g.s === s) n += Math.max(0, g.n - pop(o.m & g.mask)); return n; });
         const free = [o.p - (o.d === JP ? 1 : 0), o.s - (o.d === JS ? 1 : 0)];
         if (!isGoal(o.m) && need[0] <= free[0] && need[1] <= free[1]) FLOORS.forge.forEach((F, i) => {
-          const n = FORGE[group][i] && (cfg.cls === 'Belts' ? FORGE.armour[i] : FORGE[group][i]); if (!n || F > ilvl) return;
+          const n = FORGE[group][i] && (cfg.cls === 'Belts' ? FORGE.armour[i] : FORGE[group][i]); if (!n || F > ilvl || tooHigh(group, i, ilvl)) return;
           const marks = (need[0] ? free[0] : 0) + (need[1] ? free[1] : 0);
           let l = [[1, { ...o, p: need[0] ? o.p - free[0] : o.p, s: need[1] ? o.s - free[1] : o.s }]];
           for (const s of [0, 1]) if (need[s]) for (let k = 0; k < free[s] && l; k++) l = merge2(chain(l, x => slam(x, F, s)));
