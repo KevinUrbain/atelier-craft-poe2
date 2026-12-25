@@ -1,0 +1,389 @@
+/* Moteur de craft Path of Exile 2 (1.0).
+   Un craft est modélisé comme un processus de décision : chaque état décrit l'objet
+   (affixes voulus déjà présents, affixes parasites, fracture, désécration, affixe "crafted"),
+   chaque action est une currency avec ses omens. On cherche la suite d'actions qui minimise
+   le coût moyen, reprise d'une nouvelle base comprise. Voir README.md pour les hypothèses. */
+(function (root) {
+  'use strict';
+  const NUM = /-?\d+(?:\.\d+)?/g;
+  const nums = t => (t.replace(/(\d)–/g, '$1 ').match(NUM) || []).map(Number);
+  const FLOORS = { transmute: [0, 44, 70], augment: [0, 44, 70], regal: [0, 35, 50], exalt: [0, 35, 50], chaos: [0, 35, 50], forge: [0, 35, 50] };
+  const PRE = ['', 'Greater ', 'Perfect '];
+  const FORGE = {
+    weapon: ['Crimson Iron', 'Sanguine Iron', 'Sovereign Iron'], armour: ['Scarlet Hide', 'Incurable Hide', 'Undying Hide'],
+    jewellery: ['Vermilion Gold', 'Auric Gold', 'Eternal Gold'], jewel: ['Raw Bloodstone']
+  };
+  const BONE = { weapon: 'Jawbone', armour: 'Rib', jewellery: 'Collarbone', jewel: 'Cranium' };
+  const LORD = { amanamu: 'Omen of the Liege', ulaman: 'Omen of the Sovereign', kurgal: 'Omen of the Blackblooded' };
+
+  /* Regroupe les affixes d'une classe : un groupe = même stat, tous ses tiers (T1 en premier). */
+  function groupMods(mods) {
+    const by = new Map();
+    for (const m of mods) {
+      if (m.k === 'c' || !m.g || /Mark of the Abyssal/.test(m.t)) continue;
+      const kind = m.k === 'e' ? 'e' : m.k;
+      const id = `${kind}|${m.s}|${m.f}|${m.g}`;
+      if (!by.has(id)) by.set(id, { id, k: kind, s: m.s, f: m.f, g: m.g, tiers: [], lord: m.lord, tags: m.tags || [] });
+      by.get(id).tiers.push(m);
+    }
+    const out = [];
+    for (const g of by.values()) {
+      g.tiers.sort((a, b) => b.l - a.l || (nums(b.t)[0] || 0) - (nums(a.t)[0] || 0));
+      if (g.k === 'e') {
+        // seules les essences sans équivalent dans le pool normal sont des affixes à part entière
+        g.tiers = g.tiers.filter(t => t.rm); if (!g.tiers.length) continue;
+        if (by.has(`n|${g.s}|${g.f}|${g.g}`)) continue;
+        g.src = g.tiers[0].n;
+      }
+      out.push(g);
+    }
+    return out;
+  }
+
+  const isDefence = g => /^#% increased (Armour|Evasion|Energy Shield)[^/]*$/.test(g);
+  /* Essences capables de donner l'affixe voulu au tier demandé. */
+  function essencesFor(mods, target) {
+    const out = new Map(), low = target.low;
+    for (const m of mods) {
+      if (m.k !== 'e' || m.s !== target.s || m.f !== target.f) continue;
+      let p = 0;
+      if (m.g === target.g) p = 1;
+      else if (m.f === 'DefencesPercent' && isDefence(m.g) && isDefence(target.g)) p = 1;
+      else if (/Strength, Dexterity or Intelligence/.test(m.t) && /^# to (Strength|Dexterity|Intelligence)$/.test(target.g)) p = 1 / 3;
+      if (!p) continue;
+      if (target.k === 'n') {
+        const n = nums(m.t); const avg = n.length > 1 ? (n[0] + n[1]) / 2 : n[0];
+        if (avg < low) continue;
+      }
+      if (!out.has(m.n)) out.set(m.n, { name: m.n, p, rm: !!m.rm });
+    }
+    return [...out.values()];
+  }
+
+  function buildModel(cfg) {
+    const { mods, ilvl, group, prices, baseCost } = cfg;
+    const off = new Set(cfg.disabled || []);
+    const max = group === 'jewel' ? 2 : 3;
+    const T = cfg.targets.map(t => ({ ...t }));
+    const nT = T.length, full = (1 << nT) - 1;
+    const normal = mods.filter(m => m.k === 'n' && m.l <= ilvl);
+    const byGroup = new Map();
+    for (const m of normal) { const k = m.s + m.f + m.g; if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(m); }
+    const price = n => prices[n];
+    /* pools par plancher de niveau */
+    const poolCache = {};
+    function pool(F) {
+      if (poolCache[F]) return poolCache[F];
+      const fw = [new Map(), new Map()];
+      const P = { W: [0, 0], jf: [0, 0], fam: T.map(() => [0, 0]), hit: T.map(() => 0), low: T.map(() => 0) };
+      for (const list of byGroup.values()) {
+        let el = list.filter(m => m.l >= F);
+        if (!el.length) { const top = Math.max(...list.map(m => m.l)); el = list.filter(m => m.l === top); }
+        for (const m of el) {
+          const s = m.s === 'p' ? 0 : 1; P.W[s] += m.w; fw[s].set(m.f, (fw[s].get(m.f) || 0) + m.w);
+          T.forEach((t, i) => {
+            if (m.f === t.f) P.fam[i][s] += m.w;
+            if (t.k === 'n' && m.s === t.s && m.f === t.f && m.g === t.g) { if (m.l >= t.minLevel) P.hit[i] += m.w; }
+          });
+        }
+      }
+      // poids moyen de la famille qu'un parasite retire du pool
+      for (const s of [0, 1]) if (P.W[s]) for (const w of fw[s].values()) P.jf[s] += w * w / P.W[s];
+      T.forEach((t, i) => { P.low[i] = P.fam[i][t.s === 'p' ? 0 : 1] - P.hit[i]; });
+      return poolCache[F] = P;
+    }
+    const base = pool(0);
+    // probabilité qu'un affixe parasite soit de niveau plus bas que les affixes voulus (Omen of Whittling)
+    const lvT = T.map(t => t.k === 'n' ? t.minLevel : 65);
+    function whittleQ(mask, fr) {
+      let lo = 999; for (let i = 0; i < nT; i++) if (mask >> i & 1 && fr !== i + 1) lo = Math.min(lo, lvT[i]);
+      if (lo === 999) return 1;
+      let a = 0, b = 0; for (const list of byGroup.values()) for (const m of list) if (m.l >= Math.min(35, lo - 1)) { b += m.w; if (m.l < lo) a += m.w; }
+      return b ? a / b : 1;
+    }
+    const wq = {}; const Q = (m, f) => wq[m * 9 + f] ?? (wq[m * 9 + f] = whittleQ(m, f));
+    const side = T.map(t => t.s === 'p' ? 0 : 1);
+    const cnt = (mask, s) => { let n = 0; for (let i = 0; i < nT; i++) if (mask >> i & 1 && side[i] === s) n++; return n; };
+    const ess = T.map(t => essencesFor(mods, t));
+    const des = [0, 1].map(s => { const seen = new Set(); return mods.filter(m => m.k === 'd' && (m.s === 'p' ? 0 : 1) === s && m.l <= ilvl && !seen.has(m.t) && seen.add(m.t)); });
+    const oth = [0, 1].map(s => mods.filter(m => m.k === 'o' && (m.s === 'p' ? 0 : 1) === s));
+    const blood = mods.filter(m => m.k === 'b');
+
+    const enc = o => ((((((o.r * 64 + o.m) * 4 + o.p) * 4 + o.s) * 9 + o.f) * 9 + o.d) * 9 + o.c);
+    const dec = k => { const o = {}; o.c = k % 9; k = Math.floor(k / 9); o.d = k % 9; k = Math.floor(k / 9); o.f = k % 9; k = Math.floor(k / 9); o.s = k % 4; k = k >> 2; o.p = k % 4; k = k >> 2; o.m = k % 64; o.r = k >> 6; return o; };
+    const RESTART = -1;
+    const START = { r: 0, m: 0, p: 0, s: 0, f: 0, d: 0, c: 0 };
+
+    /* ajoute un affixe aléatoire ; renvoie une liste [prob, état] */
+    function slam(o, F, only, cap) {
+      const P = pool(F), c = cap || max, open = [0, 1].map(s => (only == null || only === s) && cnt(o.m, s) + (s ? o.s : o.p) < c);
+      const W = [0, 1].map(s => { if (!open[s]) return 0; let w = P.W[s]; for (let i = 0; i < nT; i++) if (o.m >> i & 1) w -= P.fam[i][s]; w -= (s ? o.s : o.p) * P.jf[s]; for (let i = 0; i < nT; i++) if (!(o.m >> i & 1) && side[i] === s) w = Math.max(w, P.hit[i]); return Math.max(w, 0); });
+      const tot = W[0] + W[1]; if (!tot) return null;
+      const out = [], miss = [W[0], W[1]];
+      for (let i = 0; i < nT; i++) {
+        const s = side[i]; if (o.m >> i & 1 || !open[s] || !P.hit[i]) continue;
+        const j = s ? o.s : o.p, b = base.W[s] ? base.low[i] / base.W[s] : 0;   // un parasite de la même famille bloque l'affixe
+        const h = P.hit[i] * Math.pow(1 - b, j);
+        const g = Math.min(h, Math.max(miss[s], 0)); if (g <= 0) continue; out.push([g / tot, { ...o, m: o.m | 1 << i }]); miss[s] -= g;
+      }
+      if (miss[0] > 1e-9) out.push([miss[0] / tot, { ...o, p: o.p + 1 }]);
+      if (miss[1] > 1e-9) out.push([miss[1] / tot, { ...o, s: o.s + 1 }]);
+      return out;
+    }
+    const drop = (o, i) => ({ ...o, m: o.m & ~(1 << i), d: o.d === i + 1 ? 0 : o.d, c: o.c === i + 1 ? 0 : o.c });
+    /* retire un affixe non fracturé au hasard */
+    function removals(o, only, junkOnly) {
+      const out = [];
+      if (!junkOnly) for (let i = 0; i < nT; i++) if (o.m >> i & 1 && o.f !== i + 1 && (only == null || side[i] === only)) out.push([1, drop(o, i)]);
+      for (const s of [0, 1]) {
+        if (only != null && only !== s) continue;
+        const code = 7 + s, key = s ? 's' : 'p', n = o[key]; let plain = n;
+        if (o.f === code) plain--;
+        if (o.d === code && plain > 0) { out.push([1, { ...o, [key]: n - 1, d: 0 }]); plain--; }
+        if (o.c === code && plain > 0) { out.push([1, { ...o, [key]: n - 1, c: 0 }]); plain--; }
+        if (plain > 0) out.push([plain, { ...o, [key]: n - 1 }]);
+      }
+      const t = out.reduce((a, b) => a + b[0], 0); if (!t) return null;
+      return out.map(([w, x]) => [w / t, x]);
+    }
+    const chain = (list, fn) => { const out = []; for (const [p, x] of list) { if (x === RESTART) { out.push([p, x]); continue; } const y = fn(x); if (!y) return null; for (const [q, z] of y) out.push([p * q, z]); } return out; };
+    const merge = list => { const m = new Map(); for (const [p, x] of list) { const k = x === RESTART ? RESTART : enc(x); m.set(k, (m.get(k) || 0) + p); } return [...m].filter(e => e[1] > 1e-12); };
+
+    function actions(o) {
+      const A = [];
+      const add = (type, mats, list, extra) => {
+        if (!list || off.has(type)) return;
+        let cost = 0; for (const n in mats) { const v = price(n); if (v == null) return; cost += v * mats[n]; }
+        A.push({ type, mats, cost, tr: merge(list), ...extra });
+      };
+      const nP = cnt(o.m, 0) + o.p, nS = cnt(o.m, 1) + o.s, tot = nP + nS;
+      const SIN = 'Sinistral', DEX = 'Dextral';
+      if (o.r === 0) {
+        FLOORS.transmute.forEach((F, i) => { if (F <= ilvl) add('transmute', { [PRE[i] + 'Orb of Transmutation']: 1 }, slam({ ...o, r: 1 }, F, null, 1)); });
+        let l = [[1, { ...o, r: 2 }]]; for (let k = 0; k < (max === 2 ? 4 : 4) && l; k++) l = merge2(chain(l, x => slam(x, 0)));
+        add('alchemy', { 'Orb of Alchemy': 1 }, l);
+        return A;
+      }
+      if (o.r === 1) {
+        if (tot < 2) FLOORS.augment.forEach((F, i) => { if (F <= ilvl) add('augment', { [PRE[i] + 'Orb of Augmentation']: 1 }, slam(o, F, null, 1)); });
+        FLOORS.regal.forEach((F, i) => {
+          if (F > ilvl) return; const n = PRE[i] + 'Regal Orb', x = { ...o, r: 2 };
+          add('regal', { [n]: 1 }, slam(x, F));
+          add('regal', { [n]: 1, 'Omen of Sinistral Coronation': 1 }, slam(x, F, 0)); add('regal', { [n]: 1, 'Omen of Dextral Coronation': 1 }, slam(x, F, 1));
+        });
+        if (tot) add('annul', { 'Orb of Annulment': 1 }, removals(o));
+        for (let i = 0; i < nT; i++) if (!(o.m >> i & 1)) for (const e of ess[i]) if (!e.rm) {
+          const hit = { ...o, r: 2, m: o.m | 1 << i, c: i + 1 }, s = side[i];
+          add('essence', { [e.name]: 1 }, e.p === 1 ? [[1, hit]] : [[e.p, hit], [1 - e.p, { ...o, r: 2, c: 7 + s, [s ? 's' : 'p']: (s ? o.s : o.p) + 1 }]], { target: i });
+        }
+        return A;
+      }
+      // --- objet rare ---
+      if (nP < max || nS < max) FLOORS.exalt.forEach((F, i) => {
+        if (F > ilvl) return; const n = PRE[i] + 'Exalted Orb', G = 'Omen of Greater Exaltation';
+        for (const [om, sd] of [[null, null], [SIN, 0], [DEX, 1]]) {
+          if (sd != null && (sd ? nS : nP) >= max) continue;
+          const mats = { [n]: 1 }; if (om) mats[`Omen of ${om} Exaltation`] = 1;
+          const one = slam(o, F, sd); add('exalt', mats, one);
+          const room = sd == null ? 2 * max - tot : max - (sd ? nS : nP);
+          if (one && room >= 2) add('exalt', { ...mats, [G]: 1 }, chain(one, x => slam(x, F, sd)));
+        }
+      });
+      const rmAny = tot ? removals(o) : null;
+      if (rmAny) {
+        add('annul', { 'Orb of Annulment': 1 }, rmAny);
+        for (const [om, sd] of [[SIN, 0], [DEX, 1]]) { const l = removals(o, sd); if (l) add('annul', { 'Orb of Annulment': 1, [`Omen of ${om} Annulment`]: 1 }, l); }
+        const junk = o.p + o.s - (o.f >= 7 ? 1 : 0);
+        let wh = null; {
+          const q = 1 - Math.pow(1 - Q(o.m, o.f), junk), jl = junk ? removals(o, null, true) : null;
+          let lo = -1; for (let i = 0; i < nT; i++) if (o.m >> i & 1 && o.f !== i + 1 && (lo < 0 || lvT[i] < lvT[lo])) lo = i;
+          wh = []; if (jl) for (const [p, x] of jl) wh.push([p * (lo < 0 ? 1 : q), x]);
+          if (lo >= 0 && (!jl || q < 1)) wh.push([jl ? 1 - q : 1, drop(o, lo)]);
+        }
+        FLOORS.chaos.forEach((F, i) => {
+          if (F > ilvl) return; const n = PRE[i] + 'Chaos Orb', re = l => l && chain(l, x => slam(x, F));
+          add('chaos', { [n]: 1 }, re(rmAny));
+          add('chaos', { [n]: 1, 'Omen of Whittling': 1 }, re(wh));
+          for (const [om, sd] of [[SIN, 0], [DEX, 1]]) add('chaos', { [n]: 1, [`Omen of ${om} Erasure`]: 1 }, re(removals(o, sd)));
+        });
+        // Perfect / Corrupted Essence et Alloy (un seul affixe crafted par objet)
+        if (!o.c) for (let i = 0; i < nT; i++) if (!(o.m >> i & 1)) for (const e of ess[i]) if (e.rm) {
+          const s = side[i], fullSide = (s ? nS : nP) >= max, br = e.name === 'Essence of the Breach';
+          if (br && o.f) continue;
+          const put = x => [[1, { ...x, m: x.m | 1 << i, c: i + 1, f: br ? i + 1 : x.f }]];
+          const go = sd => { const l = removals(o, sd); return l && chain(l, put); };
+          add('pessence', { [e.name]: 1 }, go(fullSide ? s : null), { target: i });
+          for (const [om, sd] of [[SIN, 0], [DEX, 1]]) if (!fullSide || sd === s) add('pessence', { [e.name]: 1, [`Omen of ${om} Crystallisation`]: 1 }, go(sd), { target: i });
+        }
+        if (o.d) { let x; if (o.d >= 7) { const k = o.d === 8 ? 's' : 'p'; x = { ...o, [k]: o[k] - 1, d: 0 }; } else x = drop(o, o.d - 1); add('annul', { 'Orb of Annulment': 1, 'Omen of Light': 1 }, [[1, x]]); }
+      }
+      if (!o.f) {
+        const fr = tot - (o.d ? 1 : 0);
+        if (fr >= 4) {
+          const l = []; for (let i = 0; i < nT; i++) if (o.m >> i & 1 && o.d !== i + 1) l.push([1 / fr, { ...o, f: i + 1 }]);
+          const j = o.p + o.s - (o.d >= 7 ? 1 : 0); if (j > 0) l.push([j / fr, RESTART]);
+          if (o.m) add('fracture', { 'Fracturing Orb': 1 }, l);
+        }
+        // Forgemarks : on marque les parasites, on tente l'objet fini en une seule reforge
+        const need = [0, 1].map(s => { let n = 0; for (let i = 0; i < nT; i++) if (!(o.m >> i & 1) && side[i] === s) n++; return n; });
+        const free = [o.p - (o.d === 7 ? 1 : 0), o.s - (o.d === 8 ? 1 : 0)];
+        if (o.m !== full && need[0] <= free[0] && need[1] <= free[1] && T.every((t, i) => o.m >> i & 1 || t.k === 'n')) FLOORS.forge.forEach((F, i) => {
+          const n = FORGE[group][i] && (cfg.cls === 'Belts' ? FORGE.armour[i] : FORGE[group][i]); if (!n || F > ilvl) return;
+          const marks = (need[0] ? free[0] : 0) + (need[1] ? free[1] : 0);
+          let l = [[1, { ...o, p: need[0] ? o.p - free[0] : o.p, s: need[1] ? o.s - free[1] : o.s }]];
+          for (const s of [0, 1]) if (need[s]) for (let k = 0; k < free[s] && l; k++) l = merge2(chain(l, x => slam(x, F, s)));
+          if (!l) return; let ok = 0, okS = null; for (const [p, x] of l) if (x.m === full) { ok += p; okS = okS || x; }
+          if (ok > 0) add('forge', { [n]: marks }, [[ok, okS], [1 - ok, RESTART]], { marks });
+        });
+        if (blood.length && free[1] > 0) for (let i = 0; i < nT; i++) if (!(o.m >> i & 1) && T[i].k === 'b') {
+          const v = cfg.cls === 'Belts' ? 'Sevira' : { weapon: 'Komaki', armour: 'Eldra', jewellery: 'Rithva' }[group];
+          const p = 1 / blood.length; add('blood', { [`Bloodvial of ${v}`]: 1 }, [[p, { ...o, s: o.s - 1, m: o.m | 1 << i, f: i + 1 }], ...(p < 1 ? [[1 - p, RESTART]] : [])], { target: i });
+        }
+      }
+      if (!o.d && o.m !== full) desecrate(o, add, nP, nS);
+      return A;
+    }
+    function merge2(list) { if (!list) return null; const m = new Map(); for (const [p, x] of list) { if (x === RESTART) { m.set(-1, [(m.get(-1)?.[0] || 0) + p, x]); continue; } const k = enc(x), c = m.get(k); if (c) c[0] += p; else m.set(k, [p, x]); } return [...m.values()]; }
+
+    /* Désécration : 3 options révélées = 1 affixe exclusif + 2 affixes du pool normal (hypothèse documentée) */
+    function reveal(o, s, F, lord, echo, altered) {
+      const P = pool(F); let W = P.W[s]; for (let i = 0; i < nT; i++) if (o.m >> i & 1) W -= P.fam[i][s];
+      W -= (s ? o.s : o.p) * P.jf[s];
+      const ex = altered ? oth[s] : des[s].filter(m => !lord || m.lord === lord); let left = 1; const out = [];
+      const order = [...T.keys()].filter(i => !(o.m >> i & 1) && side[i] === s).sort((a, b) => (T[a].k === 'n') - (T[b].k === 'n'));
+      for (const i of order) {
+        let p = 0;
+        if (T[i].k === 'd' && !altered || T[i].k === 'o' && altered) { if (ex.length && ex.some(m => m.t === T[i].t)) p = 1 / ex.length; }
+        else if (T[i].k === 'n' && W > 0) p = 1 - Math.pow(1 - Math.min(1, P.hit[i] / W), 2);
+        if (!p) continue; if (echo) p = 1 - (1 - p) * (1 - p);
+        out.push([left * p, { ...o, m: o.m | 1 << i, d: i + 1 }]); left *= 1 - p;
+      }
+      if (left > 1e-9) out.push([left, { ...o, [s ? 's' : 'p']: (s ? o.s : o.p) + 1, d: 7 + s }]);
+      return out;
+    }
+    function desecrate(o, add, nP, nS) {
+      const kinds = []; const b = BONE[group];
+      if (group === 'jewel') kinds.push(['Preserved Cranium', 0]);
+      else { if (ilvl <= 64) kinds.push([`Gnawed ${b}`, 0]); kinds.push([`Preserved ${b}`, 0]); if (ilvl >= 40) kinds.push([`Ancient ${b}`, 40]); if (group === 'jewellery') kinds.push(['Altered Collarbone', 0, 1]); }
+      const lords = [null]; if (group === 'weapon' || group === 'jewellery') T.forEach((t, i) => { if (t.k === 'd' && t.lord && !(o.m >> i & 1) && !lords.includes(t.lord)) lords.push(t.lord); });
+      for (const [bone, F, alt] of kinds) {
+        if (alt && !T.some((t, i) => t.k === 'o' && !(o.m >> i & 1))) continue;
+        for (const [om, sd] of [[null, null], ['Sinistral', 0], ['Dextral', 1]]) for (const lord of alt ? [null] : lords) for (const echo of [0, 1]) {
+          const sides = sd != null ? [sd] : (nP < max || nS < max) ? [0, 1].filter(s => (s ? nS : nP) < max) : [0, 1];
+          let l = [];
+          for (const s of sides) {
+            if (!des[s].length && !alt) { l = null; break; }
+            const start = (s ? nS : nP) < max ? [[1, o]] : removals(o, s); if (!start) { l = null; break; }
+            for (const [p, x] of start) for (const [q, y] of reveal(x, s, F, lord, echo, alt)) l.push([p * q / sides.length, y]);
+          }
+          if (!l) continue;
+          if (l.every(e => (e[1].m & ~o.m) === 0)) continue;
+          const mats = { [bone]: 1 }; if (om) mats[`Omen of ${om} Necromancy`] = 1; if (lord) mats[LORD[lord]] = 1; if (echo) mats['Omen of Abyssal Echoes'] = 1;
+          add('desecrate', mats, l);
+        }
+      }
+    }
+    return { T, full, enc, dec, actions, START, baseCost, max, cnt, pool, RESTART };
+  }
+
+  /* Résout le modèle. extra : états supplémentaires (l'objet réel du joueur). */
+  function solve(cfg, extra) {
+    const M = buildModel(cfg), RE = M.baseCost;
+    const ids = new Map(), keys = [], acts = [];
+    const id = k => { let i = ids.get(k); if (i == null) { i = keys.length; ids.set(k, i); keys.push(k); } return i; };
+    const roots = [M.enc(M.START), ...(extra || []).map(M.enc)]; roots.forEach(id);
+    const LIMIT = cfg.limit || 60000, t0 = Date.now(); let truncated = false;
+    for (let i = 0; i < keys.length; i++) {
+      const o = M.dec(keys[i]);
+      if (o.m === M.full && o.r === 2) { acts.push(null); continue; }
+      const A = M.actions(o);
+      for (const a of A) { const n = a.tr.length; a.to = new Int32Array(n); a.p = new Float64Array(n); a.tr.forEach(([k, p], j) => { a.to[j] = k === M.RESTART ? -1 : (keys.length < LIMIT || ids.has(k)) ? id(k) : (truncated = true, -1); a.p[j] = p; }); delete a.tr; }
+      acts.push(A);
+    }
+    const N = keys.length, C = new Float64Array(N), B = new Float64Array(N), pi = new Int32Array(N).fill(-1);
+    // mise à plat des transitions : état → actions → issues
+    let nA = 0, nE = 0; for (const A of acts) if (A) { nA += A.length; for (const a of A) nE += a.to.length; }
+    const aS = new Int32Array(N + 1), eS = new Int32Array(nA + 1), eT = new Int32Array(nE), eP = new Float64Array(nE), aC = new Float64Array(nA), aR = new Float64Array(nA), aL = new Float64Array(nA);
+    { let x = 0, e = 0; for (let i = 0; i < N; i++) { aS[i] = x; if (acts[i]) for (const a of acts[i]) { eS[x] = e; aC[x] = a.cost; let r = 0, l = 0; for (let j = 0; j < a.to.length; j++) { const t = a.to[j], p = a.p[j]; if (t < 0) r += p; else if (t === i) l += p; else { eT[e] = t; eP[e++] = p; } } aR[x] = r; aL[x++] = l; } } aS[N] = x; eS[x] = e; }
+    // politique initiale : recommencer coûte très cher, on privilégie donc les suites qui aboutissent
+    const X0 = 1e7, V = new Float64Array(N); let x = X0, bestA = -1;
+    for (let i = 0; i < N; i++) V[i] = acts[i] ? X0 : 0;
+    const best = (i, R) => { let b = R; bestA = -1; for (let a = aS[i], z = aS[i + 1]; a < z; a++) { const f = 1 - aL[a]; if (f < 1e-12) continue; const lim = b * f; let v = aC[a] + aR[a] * R; for (let e = eS[a], y = eS[a + 1]; e < y && v < lim; e++) v += eP[e] * V[eT[e]]; if (v < lim - 1e-12) { b = v / f; bestA = a; } } return b; };
+    for (let it = 0; it < 25; it++) { let d = 0; for (let i = N - 1; i >= 0; i--) if (acts[i]) { const b = best(i, X0 + RE); d = Math.max(d, V[i] - b); V[i] = b; pi[i] = bestA; } if (d < 1) break; }
+    if (V[0] >= X0 * 0.9999999 && pi[0] < 0) return { ok: false, M, N };
+    function evaluate(maxSweep, tol) {
+      // seuls les états atteints par la politique ont besoin d'une valeur précise ; ordre : profondeur d'abord inversée
+      for (let sw = 0; sw < maxSweep; sw++) {
+        let d = 0;
+        for (let i = N - 1; i >= 0; i--) {
+          if (!acts[i]) continue; const a = pi[i]; let c, b;
+          if (a < 0) { c = RE; b = 1; } else { b = aR[a]; c = aC[a] + b * RE; for (let e = eS[a], y = eS[a + 1]; e < y; e++) { const t = eT[e], p = eP[e]; c += p * C[t]; b += p * B[t]; } const f = 1 - aL[a]; c /= f; b /= f; }
+          const dc = Math.abs(c - C[i]) / (1e-6 + c), db = Math.abs(b - B[i]); if (dc > d) d = dc; if (db > d) d = db; C[i] = c; B[i] = b;
+        }
+        if (d < tol) break;
+      }
+    }
+    let prev = Infinity, rounds = 0;
+    for (; rounds < 40; rounds++) {
+      evaluate(rounds ? 150 : 600, 1e-7);
+      const s = 1 - B[0]; if (!(s > 1e-14)) { if (rounds === 0) return { ok: false, M, N }; break; }
+      x = C[0] / s;
+      for (let i = 0; i < N; i++) V[i] = acts[i] ? C[i] + B[i] * x : 0;
+      let ch = 0;
+      for (let k = 0; k < 2; k++) for (let i = N - 1; i >= 0; i--) if (acts[i]) { const b = best(i, x + RE); if (b < V[i] - 1e-6 * (1e-3 + V[i])) { V[i] = b; if (bestA !== pi[i]) { pi[i] = bestA; ch++; } } }
+      if (!ch || Math.abs(prev - x) < 1e-4 * x) break; prev = x;
+    }
+    evaluate(1500, 1e-10); x = C[0] / (1 - B[0]); for (let i = 0; i < N; i++) { V[i] = acts[i] ? C[i] + B[i] * x : 0; if (pi[i] >= 0) pi[i] -= aS[i]; }
+    return { ok: true, M, N, ids, keys, acts, pi, V, B, C, x, truncated, perTry: 1 - B[0], rounds };
+  }
+
+  /* Quantités moyennes consommées à partir d'un état (reprises de base comprises pour l'état initial). */
+  function consumption(S, startId) {
+    const n = new Float64Array(S.N), cur = new Float64Array(S.N); let active = [startId]; cur[startId] = 1; let bases = 0;
+    for (let it = 0; it < 4000 && active.length; it++) {
+      const next = new Set(), add = new Map(); let mass = 0;
+      for (const i of active) { const w = cur[i]; cur[i] = 0; if (w < 1e-9 || !S.acts[i]) continue; n[i] += w; mass += w; const a = S.pi[i]; if (a < 0) { bases += w; continue; } const q = S.acts[i][a]; for (let j = 0; j < q.to.length; j++) { const t = q.to[j]; if (t < 0) bases += w * q.p[j]; else { add.set(t, (add.get(t) || 0) + w * q.p[j]); next.add(t); } } }
+      for (const [t, w] of add) cur[t] += w; active = [...next]; if (mass < 1e-7) break;
+    }
+    const mats = {}; for (let i = 0; i < S.N; i++) if (n[i] && S.acts[i] && S.pi[i] >= 0) { const q = S.acts[i][S.pi[i]]; for (const k in q.mats) mats[k] = (mats[k] || 0) + n[i] * q.mats[k]; }
+    return { mats, bases };
+  }
+
+  const pop = m => { let n = 0; while (m) { n += m & 1; m >>= 1; } return n; };
+  /* Décrit l'action optimale d'un état : chances, réussites, échecs. */
+  function describe(S, i, force) {
+    const o = S.M.dec(S.keys[i]); if (!S.acts[i]) return { done: true, state: o };
+    const a = S.pi[i], v = S.V[i];
+    if (a < 0 && !force) {
+      // meilleure tentative malgré tout, pour informer le joueur
+      let b = Infinity, bi = -1; S.acts[i].forEach((q, k) => { let w = q.cost; for (let j = 0; j < q.to.length; j++) w += q.p[j] * (q.to[j] < 0 ? S.x + S.M.baseCost : S.V[q.to[j]]); if (w < b) { b = w; bi = k; } });
+      return { restart: true, state: o, value: v, save: 1 - S.B[i], forced: bi < 0 ? null : describe(S, i, bi + 1) };
+    }
+    const q = S.acts[i][force ? force - 1 : a], outs = [];
+    for (let j = 0; j < q.to.length; j++) {
+      const t = q.to[j], p = q.p[j];
+      if (t < 0) { outs.push({ p, restart: true, v: S.x + S.M.baseCost }); continue; }
+      const n = S.M.dec(S.keys[t]);
+      outs.push({ p, id: t, state: n, v: S.V[t], gain: n.m & ~o.m, lost: o.m & ~n.m, junk: n.p + n.s - o.p - o.s, done: !S.acts[t], restart: !!S.acts[t] && S.pi[t] < 0, fract: n.f && !o.f });
+    }
+    const hits = outs.filter(e => e.gain || e.fract), pGain = hits.reduce((s, e) => s + e.p, 0);
+    return { state: o, type: q.type, mats: q.mats, cost: q.cost, marks: q.marks, outs, pGain, value: v, save: 1 - S.B[i], pLost: outs.filter(e => e.lost).reduce((s, e) => s + e.p, 0) };
+  }
+  /* Recette lisible : on suit la branche favorable la plus utile. */
+  function recipe(S, startId) {
+    const steps = [], seen = new Set(); let i = startId; steps.end = null;
+    while (steps.length < 18) {
+      const d = describe(S, i); if (d.done || seen.has(i)) break; seen.add(i);
+      if (d.restart) { steps.push(d); break; }
+      const good = d.outs.filter(e => !e.restart && e.v < d.value - 1e-12 && !seen.has(e.id));
+      const pick = (good.length ? good : d.outs.filter(e => !e.restart && !seen.has(e.id))).sort((a, b) => b.p * (d.value - b.v) - a.p * (d.value - a.v))[0];
+      if (!pick) { steps.push(d); break; }
+      d.pick = pick; d.pOk = d.outs.filter(e => !e.restart && e.v <= d.value - 1e-12).reduce((s, e) => s + e.p, 0) || pick.p;
+      const bad = d.outs.filter(e => e !== pick && (e.restart || e.v > d.value - 1e-12)).sort((a, b) => b.p - a.p);
+      d.fail = bad.slice(0, 3).map(e => ({ p: e.p, restart: e.restart, lost: e.lost, next: e.restart ? null : (({ type, mats, restart }) => ({ type, mats, restart }))(describe(S, e.id)) }));
+      steps.push(d); i = pick.id;
+    }
+    return steps;
+  }
+  root.PoeEngine = { groupMods, essencesFor, solve, describe, recipe, consumption, nums, pop, FORGE };
+})(typeof self !== 'undefined' ? self : globalThis);
