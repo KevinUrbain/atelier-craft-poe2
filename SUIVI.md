@@ -3,7 +3,7 @@
 Ce document liste ce que fait l'application et chaque mise à jour. Il est complété à chaque publication.
 
 - Application : [version 3](https://kevinurbain.github.io/atelier-craft-poe2/v3/) (en cours), [version 2](https://kevinurbain.github.io/atelier-craft-poe2/v2/) et [version 1](https://kevinurbain.github.io/atelier-craft-poe2/) (figées)
-- Version actuelle : **3.7**
+- Version actuelle : **3.8**
 - Retours des utilisateurs : [retours/retours.txt](retours/retours.txt)
 - Détails techniques : [README](README.md), [v3/README](v3/README.md)
 
@@ -24,6 +24,7 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 | Choix des affixes et des tiers visés, dans des menus déroulants | 1.0, menus en 3.0 |
 | Recette étape par étape, avec chances, coût et marche à suivre en cas d'échec | 1.0 |
 | Point de départ au choix : base blanche, base Magic ou objet Rare | 3.6 |
+| Coût réel pour finir l'objet de départ, comparé à une base blanche, avec un bouton pour passer d'une recette à l'autre | 3.8 |
 | Parcours numéroté : départ, objectif, recette, suivi | 3.7 |
 | Suivi (étape 4) : saisie des affixes obtenus, prochaine action conseillée, alerte quand l'objet est presque impossible à sauver | 1.0 |
 | Lecture d'un objet copié depuis le jeu | 1.0 |
@@ -56,6 +57,11 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 | Formulaire « Signaler un problème », avec GitHub ou sans compte par Google Form | 3.4, Google en 3.5 |
 
 ## Historique des mises à jour
+
+### 3.8 · 25/12/2026 · mineur
+- Correction : avec une base Magic ou un objet Rare en départ, la recette pouvait commencer par un Orb of Transmutation, comme pour une base blanche. Elle part maintenant toujours de l'objet indiqué.
+- Changement : si recommencer coûte moins cher, les deux coûts sont affichés côte à côte, avec les affixes qui gênent. Le coût de l'objet est celui pour le finir vraiment, sans l'abandonner ni risquer de le perdre quand c'est possible.
+- Ajout : boutons pour passer de la recette depuis l'objet à celle depuis une base blanche, et titre qui indique le départ de la recette affichée.
 
 ### 3.7 · 25/12/2026 · mineur
 - Changement : l'onglet Craft devient un parcours en quatre étapes : « Mon point de départ », « Mon objectif », « La recette », « Où j'en suis ». Chaque étape a une phrase d'explication.

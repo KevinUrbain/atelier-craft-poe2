@@ -410,6 +410,28 @@
   }
 
   /* Quantités moyennes consommées à partir d'un état (reprises de base comprises pour l'état initial). */
+  /* Même objectif, mais en finissant vraiment l'objet de départ : le perdre compte comme mille bases, sinon le calcul
+     le détruirait exprès pour repartir de zéro. Les coûts rendus sont les vrais, sans cette pénalité.
+     Ne sert que si recommencer coûte moins cher : le joueur voit alors le vrai coût de son objet.
+     Une base blanche n'est rachetée que si l'objet est perdu ; elle suit ensuite la recette normale S. */
+  function hold(S, start) {
+    const lose = 1e3 * (S.x + S.M.baseCost), R = S.x + S.M.baseCost + lose, BIG = 1e9 + 1e3 * R, L = [start], at = new Map([[start, 0]]);
+    for (let k = 0; k < L.length; k++) if (S.acts[L[k]]) for (const a of S.acts[L[k]]) for (const t of a.to) if (t >= 0 && !at.has(t)) { at.set(t, L.length); L.push(t); }
+    const n = L.length, back = Array.from({ length: n }, () => []), live = new Uint8Array(n), todo = [];
+    const A = L.map((i, k) => S.acts[i] && S.acts[i].map(a => { let loop = 0, lost = 0; const to = [], p = []; a.to.forEach((t, j) => { if (t < 0) lost += a.p[j]; else if (t === i) loop += a.p[j]; else { const q = at.get(t); to.push(q); p.push(a.p[j]); back[q].push(k); } }); return { to, p, lost, cost: a.cost, f: 1 - loop }; }));
+    // états d'où l'objectif reste possible ; depuis les autres, il faut racheter une base
+    A.forEach((a, k) => { if (!a) { live[k] = 1; todo.push(k); } }); while (todo.length) for (const k of back[todo.pop()]) if (!live[k]) { live[k] = 1; todo.push(k); }
+    const V = new Float64Array(n), C = new Float64Array(n), B = new Float64Array(n), pi = new Int32Array(n).fill(-1);
+    for (let k = 0; k < n; k++) if (A[k]) { V[k] = live[k] ? BIG : R; if (!live[k]) { C[k] = S.M.baseCost; B[k] = 1; } }
+    const improve = eps => { let ch = 0; for (let k = n - 1; k >= 0; k--) if (A[k] && live[k]) { let b = V[k] - eps * (1e-3 + V[k]), bi = -1; A[k].forEach((a, j) => { if (a.f < 1e-12) return; const lim = b * a.f; let v = a.cost + a.lost * R; for (let e = 0; e < a.to.length && v < lim; e++) v += a.p[e] * V[a.to[e]]; if (v < lim) { b = v / a.f; bi = j; } }); if (bi >= 0) { V[k] = b; if (bi !== pi[k]) { pi[k] = bi; ch++; } } } return ch; };
+    for (let s = 0; s < 200 && (s < 25 || pi.some((a, k) => a < 0 && A[k] && live[k])); s++) improve(1e-12);
+    const evaluate = tol => { for (let s = 0; s < 3000; s++) { let d = 0; for (let k = n - 1; k >= 0; k--) { if (!A[k] || pi[k] < 0) continue; const a = A[k][pi[k]]; let b = a.lost, c = a.cost + b * S.M.baseCost; for (let e = 0; e < a.to.length; e++) { c += a.p[e] * C[a.to[e]]; b += a.p[e] * B[a.to[e]]; } c /= a.f; b /= a.f; d = Math.max(d, Math.abs(c - C[k]) / (1e-6 + c), Math.abs(b - B[k])); C[k] = c; B[k] = b; } if (d < tol) break; } for (let k = 0; k < n; k++) if (A[k] && pi[k] >= 0) V[k] = C[k] + B[k] * (S.x + lose); };
+    for (let r = 0; r < 40; r++) { evaluate(1e-8); if (!improve(1e-6)) break; }
+    evaluate(1e-10);
+    const H = { ...S, V: S.V.slice(), B: S.B.slice(), C: S.C.slice(), pi: S.pi.slice() };
+    L.forEach((i, k) => { if (A[k]) { H.V[i] = C[k] + B[k] * S.x; H.B[i] = B[k]; H.C[i] = C[k]; H.pi[i] = pi[k]; } });
+    return H;
+  }
   function consumption(S, startId) {
     const n = new Float64Array(S.N), cur = new Float64Array(S.N); let active = [startId]; cur[startId] = 1; let bases = 0;
     for (let it = 0; it < 4000 && active.length; it++) {
@@ -460,13 +482,13 @@
      base : prix réel d'une base (peut différer de celui utilisé pour choisir la politique).
      Quand la réussite est trop rare pour être tirée au sort, le nombre d'essais suit une loi
      géométrique et le coût restant est tiré dans une loi exponentielle de même moyenne. */
-  function risk(S, startId = 0, base = S.M.baseCost, budgetMs = 700) {
+  function risk(S, startId = 0, base = S.M.baseCost, budgetMs = 700, H = S) {   // H : recette suivie depuis l'objet de départ, si elle diffère (hold)
     let seed = 12345; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
     const REi = S.M.baseCost, x = (S.C[0] - S.B[0] * REi + S.B[0] * base) / (1 - S.B[0]);
     const tail = 1 - S.B[0] < 1 / 400, t0 = Date.now(), out = [];
-    const one = id => { let c = 0; for (let g = 0; g < 20000; g++) { if (!S.acts[id]) return [c, true]; const a = S.pi[id]; if (a < 0) return [c, false]; const q = S.acts[id][a]; c += q.cost; let r = rnd(), j = 0; while (j < q.p.length - 1 && (r -= q.p[j]) > 0) j++; id = q.to[j]; if (id < 0) return [c, false]; } return [c, false]; };
+    const one = (id, P = S) => { let c = 0; for (let g = 0; g < 20000; g++) { if (!S.acts[id]) return [c, true]; const a = P.pi[id]; if (a < 0) return [c, false]; const q = S.acts[id][a]; c += q.cost; let r = rnd(), j = 0; while (j < q.p.length - 1 && (r -= q.p[j]) > 0) j++; id = q.to[j]; if (id < 0) return [c, false]; } return [c, false]; };
     while (out.length < 6000 && (out.length < 200 || Date.now() - t0 < budgetMs)) {
-      let [c, ok] = one(startId);
+      let [c, ok] = one(startId, H);
       while (!ok) { c += base; if (tail) { c -= Math.log(1 - rnd()) * x; break; } const [d, k] = one(0); c += d; ok = k; }
       out.push(c);
     }
@@ -495,5 +517,5 @@
     for (const r of Object.values(R)) { r.next = Object.values(r.by).sort((a, b) => b.p - a.p)[0].next; delete r.by; }
     return R;
   }
-  root.PoeEngine = { desecration, risk, within, CATALYST, CATA_Q, MAXT, JP, JS, JB, tuneWeights, groupMods, essencesFor, solve, describe, recipe, consumption, nums, pop, FORGE };
+  root.PoeEngine = { desecration, risk, within, CATALYST, CATA_Q, MAXT, JP, JS, JB, tuneWeights, groupMods, essencesFor, solve, describe, recipe, hold, consumption, nums, pop, FORGE };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -15,8 +15,8 @@ const saveDb = () => PoeMemory.put(KEYDB, db);
 const save = () => { const c = db.crafts.find(c => c.id === st.cid); if (c) { c.st = snapshot(); saveDb(); } try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { } };
 const blank = keep => ({ r: 0, mods: [], ...(keep && st.item.spent ? { spent: st.item.spent } : {}) });
 /* Objet de départ : base blanche tant qu'aucun affixe n'est indiqué. */
-const started = () => st.start.r > 0 && st.start.mods.length > 0;
-const atStart = () => !st.item.mods.length || JSON.stringify([st.item.r, st.item.mods]) === JSON.stringify([st.start.r, st.start.mods]);
+const hasStart = () => st.start.r > 0 && st.start.mods.length > 0, started = () => hasStart() && !st.start.skip;   // skip : recette demandée depuis une base blanche, l'objet reste noté
+const atStart = () => !st.item.mods.length || !st.start.skip && JSON.stringify([st.item.r, st.item.mods]) === JSON.stringify([st.start.r, st.start.mods]);
 const fresh = () => { st.item = started() ? structuredClone(st.start) : blank(); hist = []; st.cid = null; st.variant = null; };
 
 /* ---------- calculs en arrière-plan ---------- */
@@ -246,20 +246,25 @@ function desHtml(r, T, at) {
 }
 /* Ce que l'objet de départ change par rapport à une base blanche. */
 function fromHtml(r, c) {
-  const f = r.from, w = ['', 'ta base Magic', 'ton objet Rare'][st.start.r]; if (!f) return st.start.r ? `<p class="dim">Indique les affixes de ${w} : pour l’instant, la recette part d’une base blanche.</p>` : '';
-  if (f.again) return `<p class="verdict bad">Ne pars pas de cet objet</p><p>Avec ces affixes, le finir coûterait plus cher que de recommencer. Voici la recette depuis une base blanche.</p>`;
-  if (f.done) return '';
+  const f = r.from, w = ['', 'ta base Magic', 'ton objet Rare'][st.start.r]; title = t => `<h3 class="origin">Recette depuis ${t}</h3>`;
+  if (!f && hasStart()) return `${title('une base blanche')}<p>Ton objet de départ n’est pas utilisé ici.</p><p><button type="button" data-blank="0">Voir la recette depuis ${w}</button></p>`;
+  if (!f) return title('une base blanche') + (st.start.r ? `<p class="dim">Indique les affixes de ${w} : pour l’instant, la recette part d’une base blanche.</p>` : '');
+  if (f.again) {
+    const bad = st.start.mods.filter(m => !targetOf(m)).map(m => m.g ? `${short(G(m.g))} T${m.tier + 1}` : `un ${m.s === 'p' ? 'préfixe' : 'suffixe'} non précisé`), near = f.v < f.blank * 1.05;
+    return `${title(w)}<p class="verdict mid">${near ? 'Recommencer coûterait à peu près autant' : 'Recommencer coûterait moins cher'}</p>${f.stuck ? '<p>Aucune méthode autorisée ne permet de finir cet objet : il faut une nouvelle base.</p>' : ''}${bad.length ? `<p>${bad.length > 1 ? 'Ces affixes ne servent' : 'Cet affixe ne sert'} pas ton objectif et ${bad.length > 1 ? 'prennent' : 'prend'} de la place : <b>${esc(bad.join(', '))}</b>.</p>` : ''}<p><button type="button" data-blank="1">Voir la recette depuis une base blanche</button></p>`;
+  }
+  if (f.done) return title(w);
   const good = f.worth > Math.max(.02 * f.v, ex()), it = st.start.r === 1 ? 'Elle' : 'Il';
-  return `<p>Recette depuis ${w}. ${good ? `${it} te fait économiser <b>${money(f.worth)}</b> face à une base blanche : c’est le prix maximal à payer pour l’acheter.` : `${it} n’apporte presque rien de plus qu’une base blanche.`}${f.save < .9995 ? ' En cas d’échec, la suite repart d’une base blanche : ce coût est compris.' : ''}</p>`;
+  return `${title(w)}<p>${good ? `${it} te fait économiser <b>${money(f.worth)}</b> face à une base blanche : c’est le prix maximal à payer pour l’acheter.` : `${it} n’apporte presque rien de plus qu’une base blanche.`}${f.save < .9995 ? ' En cas d’échec, la suite repart d’une base blanche : ce coût est compris.' : ''}</p>`;
 }
 async function renderRecipe() {
   const my = ++seq, T = need(); main.clear(); side2.clear(); last = null; renderCrafts();
   const lead = $('summary'); $('recette').classList.add('busy');
   if (!T.length) { $('recette').classList.remove('busy'); lead.innerHTML = '<p>Ajoute un affixe, ou marque-en un comme obligatoire, pour obtenir une recette.</p>'; $('buy').innerHTML = $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
-  const c = cfg(T.map(engineTarget)), r = await job({ type: 'solve', cfg: c, start: started() ? toState(st.start) : null }); if (my !== seq) return; $('recette').classList.remove('busy'); if (r.ok) { const own = r.from && !r.from.again; last = { x: r.x, total: own ? r.from.v : r.x + c.baseCost, q: r.q, base: own ? 0 : c.baseCost, start: own ? toState(st.start) : null }; remember(); }
+  const c = cfg(T.map(engineTarget)), r = await job({ type: 'solve', cfg: c, start: started() ? toState(st.start) : null }); if (my !== seq) return; $('recette').classList.remove('busy'); if (r.ok) { const own = !!r.from; last = { hold: own && r.from.again, x: r.x, total: own ? r.from.v : r.x + c.baseCost, q: r.q, base: own ? 0 : c.baseCost, start: own ? toState(st.start) : null }; remember(); }
   if (!r.ok) { lead.innerHTML = '<p class="bad verdict">Aucune recette ne permet cet objet.</p><p>Vérifie l’item level, retire un affixe obligatoire ou réactive une méthode plus bas.</p>' + (st.variant ? '<button type="button" data-v="best">Revenir à la méthode la moins chère</button>' : '') + ''; $('buy').innerHTML = $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
   const total = last.total, own = !!last.start, minL = Math.max(...T.map(t => G(t.g).k === 'n' ? G(t.g).tiers[t.tier].l : G(t.g).k === 'e' ? 1 : 65)), est = T.some(t => G(t.g).tiers[t.tier].e);
-  lead.innerHTML = `${fromHtml(r, c)}<div class="facts"><div><b>${money(total)}</b><span>${own ? 'en moyenne pour finir ton objet' : 'coût moyen'}</span></div>${own ? `<div><b>${pct(r.from.save)}</b><span>de chances de finir sans changer de base</span></div>` : `<div><b>${nf(Math.max(1, r.use.bases + 1 > 1 && r.perTry < 1 ? 1 / r.perTry : 1), 0)}</b><span>bases utilisées en moyenne</span></div>`}<div><b>${minL}</b><span>item level conseillé</span></div></div>${total > 500 ? `<p class="mid">Objet hors de portée pour la plupart des joueurs. ${souple() ? 'Accepte des tiers plus bas ou demande moins d’affixes au choix' : 'Accepte un tier plus bas ou passe en craft souple'} : le coût chute vite.</p>` : ''}${est ? '<p class="dim" id="sens">Le poids d’au moins un affixe visé est estimé, le coût l’est donc aussi.</p>' : ''}`;
+  lead.innerHTML = `${fromHtml(r, c)}<div class="facts"><div><b>${money(total)}</b><span>${own ? `en moyenne pour finir ${st.start.r === 1 ? 'ta base' : 'ton objet'}` : 'coût moyen'}</span></div>${last.hold ? `<div><b>${money(r.from.blank)}</b><span>en repartant d’une base blanche</span></div>` : own ? `<div><b>${pct(r.from.save)}</b><span>de chances de finir sans changer de base</span></div>` : `<div><b>${nf(Math.max(1, r.use.bases + 1 > 1 && r.perTry < 1 ? 1 / r.perTry : 1), 0)}</b><span>bases utilisées en moyenne</span></div>`}<div><b>${minL}</b><span>item level conseillé</span></div></div>${total > 500 ? `<p class="mid">Objet hors de portée pour la plupart des joueurs. ${souple() ? 'Accepte des tiers plus bas ou demande moins d’affixes au choix' : 'Accepte un tier plus bas ou passe en craft souple'} : le coût chute vite.</p>` : ''}${est ? '<p class="dim" id="sens">Le poids d’au moins un affixe visé est estimé, le coût l’est donc aussi.</p>' : ''}`;
   renderBuy(); const at = planBStep(r); $('steps').innerHTML = r.from?.done ? '<li><div>Ton objet de départ a déjà tout ce que tu vises. Passe aux finitions.</div></li>' : r.steps.map((d, i) => stepHtml(d, r.steps[i + 1], i === at)).join('');
   $('desec').innerHTML = desHtml(r, T, at);
   const mult = r.perTry < 1 ? 1 / r.perTry : 1, shop = Object.entries(r.use.mats).map(([n, q]) => [n, q * mult]).filter(a => a[1] >= .05).sort((a, b) => b[1] * (c.prices[b[0]] || 0) - a[1] * (c.prices[a[0]] || 0)).slice(0, 14);
@@ -313,10 +318,16 @@ function renderStart() {
   const it = st.start; document.querySelectorAll('#from button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.f === it.r));
   if (!it.r) { $('startitem').innerHTML = ''; return; }
   const out = it.mods.map((m, i) => [m, i]).filter(([m]) => m.g && !targetOf(m)).map(([m, i]) => { const t = need().find(t => G(t.g).f === G(m.g).f && G(t.g).s === G(m.g).s); return `<p><b>${esc(short(G(m.g)))} T${m.tier + 1}</b> ${t ? 'bloque l’affixe que tu vises : il faudra le retirer.' : 'n’est pas dans ton objectif : il compte comme un raté.'}</p><div class="outs"><button type="button" data-want="${i}">Viser cet affixe</button></div>`; });
-  $('startitem').innerHTML = `<article class="item r${it.r}">${head(it.r)}${editHtml(it, 'b')}</article>${out.length ? `<div class="aside">${out.join('')}</div>` : ''}<p class="dim">${it.mods.length ? 'Cet objet est repris dans « Où j’en suis », où tu notes chaque résultat.' : 'Indique ses affixes ici, ou <a href="#pastebox">colle le texte copié en jeu</a>.'}</p>`;
+  $('startitem').innerHTML = `<article class="item r${it.r}">${head(it.r)}${editHtml(it, 'b')}</article>${out.length ? `<div class="aside">${out.join('')}</div>` : ''}<p class="dim">${it.skip ? 'La recette affichée part d’une base blanche, pas de cet objet.' : it.mods.length ? 'Cet objet est repris dans « Où j’en suis », où tu notes chaque résultat.' : 'Indique ses affixes ici, ou <a href="#pastebox">colle le texte copié en jeu</a>.'}</p>`;
 }
 /* Tout changement de l'objet de départ remet « Mon objet » au départ ; « Annuler » le rétablit. */
-const setStart = f => { hist.push(JSON.stringify(st.item)); f(st.start); const spent = st.item.spent; st.item = started() ? structuredClone(st.start) : blank(); if (spent) st.item.spent = spent; st.variant = null; render(); };
+/* Bascule entre la recette depuis l'objet et celle depuis une base blanche. Un craft déjà avancé n'est pas touché. */
+function fromBlank(on) {
+  const move = atStart(), spent = st.item.spent; if (on) st.start.skip = 1; else delete st.start.skip; st.variant = null;
+  if (move) { hist = []; st.item = { ...(on ? blank() : structuredClone(st.start)), ...(spent ? { spent } : {}) }; } render();
+}
+$('summary').addEventListener('click', e => { const b = e.target.closest('[data-blank]'); if (b) fromBlank(b.dataset.blank === '1'); });
+const setStart = f => { hist.push(JSON.stringify(st.item)); f(st.start); delete st.start.skip; const spent = st.item.spent; st.item = started() ? structuredClone(st.start) : blank(); if (spent) st.item.spent = spent; st.variant = null; render(); };
 const cutMods = it => { const c = it.r === 0 ? 0 : it.r === 1 ? 1 : maxA(); for (const s of ['p', 's']) while (it.mods.filter(m => side(m) === s).length > c) it.mods.splice(it.mods.findLastIndex(m => side(m) === s), 1); };
 $('from').addEventListener('click', e => { const b = e.target.closest('button'); if (b && +b.dataset.f !== st.start.r) setStart(it => { it.r = +b.dataset.f; if (it.r === 1) it.mods.forEach(m => { delete m.fr; delete m.de; delete m.cr; }); cutMods(it); }); });
 $('startitem').addEventListener('change', e => { const f = editChange(e.target, st.start, 'b'); if (f) setStart(f); });
@@ -327,13 +338,15 @@ $('startitem').addEventListener('click', e => {
   st.targets = st.targets.filter(t => !(G(t.g).f === g.f && G(t.g).s === g.s)); const l = () => st.targets.filter(t => G(t.g).s === g.s && (!souple() || t.role === 'req')), drop = () => l().filter(t => !kept(t)).at(-1) || l().at(-1);
   while (l().length >= maxA()) st.targets.splice(st.targets.indexOf(drop()), 1);
   st.targets.push({ g: m.g, tier: m.tier, role: 'req' }); while (need().length < st.targets.filter(t => t.role !== 'opt').length) st.targets.splice(st.targets.findLastIndex(t => t.role === 'any'), 1);
-  st.preset = null; st.variant = null; render();
+  st.preset = null; st.variant = null; delete st.start.skip; if (!st.item.mods.length) st.item = { ...structuredClone(st.start), ...(st.item.spent ? { spent: st.item.spent } : {}) }; render();
 });
+/* Nouvelle base : si l'on gardait un objet qui coûte plus cher que recommencer, la recette repart aussi d'une base blanche. */
+const newBase = () => { st.item = blank(1); if (last?.hold) st.start.skip = 1; };
 const touch = f => { hist.push(JSON.stringify(st.item)); f(); render(); };
 $('mine').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if ('undo' in d && hist.length) { st.item = JSON.parse(hist.pop()); render(); }
-  if ('reset' in d) touch(() => st.item = blank(1));
+  if ('reset' in d) touch(newBase);
   if ('tostart' in d) touch(() => st.item = { ...structuredClone(st.start), ...(st.item.spent ? { spent: st.item.spent } : {}) });
   if (d.del) touch(() => st.item.mods.splice(+d.del, 1));
 });
@@ -365,21 +378,21 @@ function missing(o) {
   return out;
 }
 async function renderAdvice(my, c) {
-  const o = toState(), r = await job({ type: 'advise', cfg: c, state: o }); if (my !== seq) return; const box = $('advice');
+  const o = toState(), r = await job({ type: 'advise', cfg: c, state: o, hold: !!last?.hold }); if (my !== seq) return; const box = $('advice');
   if (!r.ok) { box.innerHTML = '<div class="panel"><p class="bad">Impossible de calculer une suite pour cet objet.</p></div>'; return; }
   const d = r.d, miss = missing(o);
   if (d.done) { outs = []; box.innerHTML = `<div class="panel"><p class="verdict good">Objectif atteint</p><p>Ton objet a tout ce que tu voulais. Passe aux finitions :</p><ul>${finishing().map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`; return; }
   const warn = o.k ? `<p class="mid">${esc(names(o.k).join(', '))} : l’objet porte déjà une version trop basse ou différente, qui bloque celle que tu vises. Il faut d’abord la retirer, et le calcul en tient compte.</p>` : '';
   const act = d.restart ? d.forced : d; actCost = act ? act.cost : 0; outs = act ? act.outs.filter(x => x.p > .0005).sort((a, b) => !!b.gain - !!a.gain || b.p - a.p) : [];
   { const by = new Map(); for (const x of outs) { const l = outLabel(x, o); if (by.has(l)) by.get(l).p += x.p; else by.set(l, { ...x }); } outs = [...by.values()].slice(0, 9); }
-  const s = d.save, early = o.r < 2, lvl = early ? d.restart ? ['mid', 'Repars d’une nouvelle base'] : ['good', 'Continue, l’essai est bon marché'] : d.restart || s < .02 ? ['bad', 'Quasi impossible à sauver'] : s < .1 ? ['bad', 'Très difficile'] : s < .4 ? ['mid', 'Risqué, mais jouable'] : ['good', 'Bien parti'];
+  const s = d.save, early = o.r < 2, lvl = r.cheaper && !d.restart ? ['mid', 'Tu gardes ton objet, mais recommencer coûterait moins cher'] : early ? d.restart ? ['mid', 'Repars d’une nouvelle base'] : ['good', 'Continue, l’essai est bon marché'] : d.restart || s < .02 ? ['bad', 'Quasi impossible à sauver'] : s < .1 ? ['bad', 'Très difficile'] : s < .4 ? ['mid', 'Risqué, mais jouable'] : ['good', 'Bien parti'];
   const started = o.r > 0, gain = act ? act.outs.filter(x => x.gain).reduce((a, x) => a + x.p, 0) : 0, lost = act ? act.pLost : 0;
   box.innerHTML = `<div class="panel">${started ? `<p class="verdict ${lvl[0]}">${lvl[1]}</p>` : '<p class="verdict">Base prête à crafter</p>'}${warn}
-  ${started ? `<p>Il manque ${esc(miss.join(' ; '))}. ${d.restart ? early ? `À ce stade, une nouvelle base coûte moins cher que de rattraper celle-ci.` : `Continuer sur cet objet coûterait en moyenne plus cher que repartir d’une base (${money(r.x + c.baseCost)}). Vends-le ou garde-le en l’état.` : `Tu as ${pct(s)} de chances de finir sans changer de base, pour ${money(d.value)} en moyenne au total.`}</p>${budgetDiv() ? `<p>Avec ton budget de ${money(budgetDiv())}${spent() ? `, dont ${money(spent())} déjà dépensés` : ''} : <b>${pct(E.within(r.q, Math.max(0, budgetDiv() - spent())))}</b> de chances d’y arriver.</p>` : ''}` : ''}
+  ${started ? `<p>Il manque ${esc(miss.join(' ; '))}. ${d.restart ? early ? `À ce stade, une nouvelle base coûte moins cher que de rattraper celle-ci.` : `Continuer sur cet objet coûterait en moyenne plus cher que repartir d’une base (${money(r.x + c.baseCost)}). Vends-le ou garde-le en l’état.` : r.cheaper ? `Le finir coûte ${money(d.value)} en moyenne, contre ${money(r.x + c.baseCost)} avec une nouvelle base.` : `Tu as ${pct(s)} de chances de finir sans changer de base, pour ${money(d.value)} en moyenne au total.`}</p>${budgetDiv() ? `<p>Avec ton budget de ${money(budgetDiv())}${spent() ? `, dont ${money(spent())} déjà dépensés` : ''} : <b>${pct(E.within(r.q, Math.max(0, budgetDiv() - spent())))}</b> de chances d’y arriver.</p>` : ''}` : ''}
   ${act ? `<h3>${d.restart ? 'Si tu veux tenter quand même' : 'Prochaine action'}</h3>${matsHtml(act.mats)}<p style="margin-top:6px">${esc(VERB[act.type])}. ${gain ? `Chance d’obtenir un affixe visé : <b class="good">${pct(gain)}</b>.` : 'Cette étape prépare la suivante.'}${lost > .0005 ? ` Risque de perdre un bon affixe : <b class="bad">${pct(lost)}</b>.` : ''} <span class="dim">${money(act.cost)}</span></p>
-  <h3>Qu’as-tu obtenu ?</h3><div class="outs">${outs.map((x, i) => `<button type="button" class="${x.gain ? 'win' : ''}" data-o="${i}">${esc(outLabel(x, o))} <span class="dim">${pct(x.p)}</span></button>`).join('')}</div>` : ''}${d.restart ? '<div class="outs"><button type="button" class="main" data-new>Repartir d’une nouvelle base</button></div>' : ''}</div>`;
+  <h3>Qu’as-tu obtenu ?</h3><div class="outs">${outs.map((x, i) => `<button type="button" class="${x.gain ? 'win' : ''}" data-o="${i}">${esc(outLabel(x, o))} <span class="dim">${pct(x.p)}</span></button>`).join('')}</div>` : ''}${d.restart || r.cheaper ? '<div class="outs"><button type="button" class="main" data-new>Repartir d’une nouvelle base</button></div>' : ''}</div>`;
 }
-$('advice').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if ('new' in b.dataset) return touch(() => st.item = blank(1)); const x = outs[+b.dataset.o]; if (!x) return;
+$('advice').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if ('new' in b.dataset) return touch(newBase); const x = outs[+b.dataset.o]; if (!x) return;
   // chaque clic ajoute la dépense de l'action ; la base compte à sa première utilisation. « Annuler » la retire.
   const pay = actCost + (st.item.r === 0 ? st.baseEx * ex() : 0), paid = { v: (st.item.spent?.v || 0) + pay, n: (st.item.spent?.n || 0) + 1 };
   if (x.state) { applyState(x.state); st.item.spent = paid; render(); } else touch(() => { st.item = blank(); st.item.spent = paid; }); });
@@ -585,7 +598,7 @@ function clean(s) {
     base: str(s.base), cls: str(s.cls), ilvl: int(s.ilvl, 1, 100, 82), mode: s.mode === 'souple' ? 'souple' : 'strict', preset: Number.isInteger(s.preset) ? s.preset : null, targets: tg(s.targets),
     alt: Object.fromEntries(['strict', 'souple'].filter(k => s.alt?.[k]).map(k => [k, tg(s.alt[k])])), any: { p: int(s.any?.p, 1, 3, 1), s: int(s.any?.s, 1, 3, 2) }, budget: num(s.budget) || null, unit: MULT[s.unit] ? s.unit : 'div',
     variant: s.variant && METHOD[s.variant.id] ? { id: s.variant.id, off: s.variant.id === 'simple' ? ['omen', 'desecrate', 'forge', 'blood', 'fracture', 'catalyse'] : [], effort: s.variant.id === 'few' ? num(s.variant.effort) : 0 } : null,
-    start: thing(s.start), item: { ...thing(s.item), ...(sp ? { spent: { v: num(sp.v), n: int(sp.n, 0, 1e6, 0) } } : {}) }
+    start: { ...thing(s.start), ...(s.start?.skip ? { skip: 1 } : {}) }, item: { ...thing(s.item), ...(sp ? { spent: { v: num(sp.v), n: int(sp.n, 0, 1e6, 0) } } : {}) }
   };
 }
 function readShare() {

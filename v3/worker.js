@@ -15,26 +15,30 @@ if (typeof importScripts === 'function') importScripts('engine.js');
   /* Point de départ : base blanche (état 0), ou objet réel du joueur (m.start). Pour un objet, le coût moyen comprend
      les bases blanches rachetées si l'objet est perdu ; pour une base blanche, la première base est comptée par la page. */
   const at = (S, m) => m.start ? S.ids.get(S.M.enc(m.start)) : 0;
-  const cost = (S, i) => i ? S.V[i] : S.x;
-  const row = (id, S, i, extra) => ({ id, x: cost(S, i), bases: i ? S.B[i] * bases(S) : bases(S), q: PoeEngine.risk(S, i, S.M.baseCost, 250).q, ...extra });
+  /* Recette suivie depuis l'état i. Si recommencer coûte moins cher, on garde quand même l'objet : la page montre les deux coûts. */
+  const held = (S, i) => { if (!i || !S.acts[i] || S.pi[i] >= 0) return S; const h = S.held ||= new Map(); if (!h.has(i)) { if (h.size > 8) h.clear(); h.set(i, PoeEngine.hold(S, i)); } return h.get(i); };
+  const cost = (S, i) => i ? held(S, i).V[i] : S.x;
+  const row = (id, S, i, extra) => ({ id, x: cost(S, i), bases: i ? held(S, i).B[i] * bases(S) : bases(S), q: PoeEngine.risk(S, i, S.M.baseCost, 250, held(S, i)).q, ...extra });
   /* Quantités par base blanche utilisée, comme consumption : la page les multiplie par 1 / perTry. */
   function usage(S, i) {
-    const a = PoeEngine.consumption(S, 0); if (!i) return a; const b = PoeEngine.consumption(S, i), t = S.perTry, B = S.B[i], mats = {};
+    const a = PoeEngine.consumption(S, 0); if (!i) return a; const H = held(S, i), b = PoeEngine.consumption(H, i), t = S.perTry, B = H.B[i], mats = {};
     for (const k of new Set([...Object.keys(a.mats), ...Object.keys(b.mats)])) mats[k] = (b.mats[k] || 0) * t + (a.mats[k] || 0) * B;
     return { mats, bases: B, n: b.n.map((v, k) => v * t + a.n[k] * B) };
   }
   const JOBS = {
     cost: (m, S) => ({ ok: true, x: S.x }),
     solve: (m, S) => {
-      let i = at(S, m); const done = !S.acts[i], again = !done && S.pi[i] < 0, from = i ? { v: S.V[i], save: 1 - S.B[i], bases: S.B[i] * bases(S), worth: S.x + S.M.baseCost - S.V[i], done, again } : null; if (again) i = 0;   // repartir d'une base blanche coûte moins cher
-      const { n, ...use } = usage(S, i), steps = PoeEngine.recipe(S, i).map(strip), ds = steps.find(d => d.type === 'desecrate'); return { ok: true, x: S.x, from, perTry: S.perTry, N: S.N, steps, use, des: PoeEngine.desecration(S, { ...use, n }, ds ? S.ids.get(S.M.enc(ds.state)) : -1), q: PoeEngine.risk(S, i).q };
+      // again : repartir d'une base blanche coûterait moins cher (blank) que de finir l'objet (v)
+      const i = at(S, m), H = held(S, i), done = !S.acts[i], blank = S.x + S.M.baseCost, from = i ? { v: H.V[i], save: 1 - H.B[i], bases: H.B[i] * bases(S), worth: blank - H.V[i], blank, done, again: H !== S, stuck: !done && H.pi[i] < 0 } : null;
+      const { n, ...use } = usage(S, i), steps = PoeEngine.recipe(H, i).map(strip), ds = steps.find(d => d.type === 'desecrate'); return { ok: true, x: S.x, from, perTry: S.perTry, N: S.N, steps, use, des: PoeEngine.desecration(H, { ...use, n }, ds ? S.ids.get(S.M.enc(ds.state)) : -1), q: PoeEngine.risk(S, i, S.M.baseCost, 700, H).q };
     },
-    advise: (m, S) => { const id = S.ids.get(S.M.enc(m.state)); return { ok: true, x: S.x, d: strip(PoeEngine.describe(S, id)), q: PoeEngine.risk(S, id, S.M.baseCost, 200).q }; },
+    /* hold : le joueur a choisi de garder son objet, la suite proposée ne l'abandonne donc pas. */
+    advise: (m, S) => { const id = S.ids.get(S.M.enc(m.state)), H = m.hold ? held(S, id) : S; return { ok: true, x: S.x, cheaper: H !== S, d: strip(PoeEngine.describe(H, id)), q: PoeEngine.risk(S, id, S.M.baseCost, 200, H).q }; },
     /* Trois façons de faire : la moins chère, celle qui use le moins de bases, celle sans omen ni mécanique avancée. */
     compare: (m, S) => {
       const i = at(S, m), ex = m.start ? [m.start] : [], out = [row('best', S, i, { off: [], effort: 0 })];
       const effort = 4 * S.x / bases(S), few = get({ ...m.cfg, effort }, ex);
-      if (few.ok && bases(few) < bases(S) * .8) out.push(row('few', few, at(few, m), { off: [], effort }));
+      if (few.ok && held(S, i) === S && bases(few) < bases(S) * .8) out.push(row('few', few, at(few, m), { off: [], effort }));
       const off = ['omen', 'desecrate', 'forge', 'blood', 'fracture', 'catalyse'], simple = get({ ...m.cfg, disabled: [...m.cfg.disabled, ...off] }, ex);
       if (simple.ok) out.push(row('simple', simple, at(simple, m), { off, effort: 0 }));
       return { ok: true, rows: out };

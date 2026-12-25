@@ -67,6 +67,7 @@ select.stat{color:var(--k);border-color:var(--k);font-weight:700}select.stat.non
 .odds{display:flex;flex-wrap:wrap;gap:2px 16px}.fail{color:var(--soft);margin-top:6px}.fail b{color:var(--bad)}
 .good{color:var(--ok)}.mid{color:var(--mid)}.bad{color:var(--bad)}
 .panel{background:var(--panel);border-radius:8px;padding:18px;margin-bottom:18px}.alt .panel{background:#2c303a}.panel h3{margin:6px 0 8px}.panel ul{padding-left:22px;margin:0 0 12px}
+.origin{font-size:22px;margin:4px 0 10px}
 .verdict{font-size:24px;line-height:1.2;font-weight:800;margin-bottom:12px}.verdict.good,.verdict.mid,.verdict.bad{border-radius:6px;padding:11px 14px;max-width:none}.verdict.small{font-size:19px}
 .outs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.outs button{text-align:left;line-height:1.25}.outs .dim{font-weight:400}.outs .win{background:#15563a;border-color:var(--ok)}.outs .win .dim{color:var(--ink)}.finder+.verdict{margin-top:14px}.big{font-size:36px;line-height:1.1;font-weight:800;color:var(--rare);margin:0 0 6px}
 .more>h3,.more>div>h3{margin:28px 0 10px}.more:empty,#finals:empty{display:none}
