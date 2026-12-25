@@ -3,7 +3,7 @@
 Ce document liste ce que fait l'application et chaque mise à jour. Il est complété à chaque publication.
 
 - Application : [version 3](https://kevinurbain.github.io/atelier-craft-poe2/v3/) (en cours), [version 2](https://kevinurbain.github.io/atelier-craft-poe2/v2/) et [version 1](https://kevinurbain.github.io/atelier-craft-poe2/) (figées)
-- Version actuelle : **3.6**
+- Version actuelle : **3.7**
 - Retours des utilisateurs : [retours/retours.txt](retours/retours.txt)
 - Détails techniques : [README](README.md), [v3/README](v3/README.md)
 
@@ -24,7 +24,8 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 | Choix des affixes et des tiers visés, dans des menus déroulants | 1.0, menus en 3.0 |
 | Recette étape par étape, avec chances, coût et marche à suivre en cas d'échec | 1.0 |
 | Point de départ au choix : base blanche, base Magic ou objet Rare | 3.6 |
-| « Mon objet » : saisie des affixes obtenus, prochaine action conseillée, alerte quand l'objet est presque impossible à sauver | 1.0 |
+| Parcours numéroté : départ, objectif, recette, suivi | 3.7 |
+| Suivi (étape 4) : saisie des affixes obtenus, prochaine action conseillée, alerte quand l'objet est presque impossible à sauver | 1.0 |
 | Lecture d'un objet copié depuis le jeu | 1.0 |
 | Valeur estimée de l'objet | 1.0 |
 | Choix des méthodes de craft autorisées et prix modifiables | 1.0 |
@@ -55,6 +56,12 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 | Formulaire « Signaler un problème », avec GitHub ou sans compte par Google Form | 3.4, Google en 3.5 |
 
 ## Historique des mises à jour
+
+### 3.7 · 25/12/2026 · mineur
+- Changement : l'onglet Craft devient un parcours en quatre étapes : « Mon point de départ », « Mon objectif », « La recette », « Où j'en suis ». Chaque étape a une phrase d'explication.
+- Ajout : bouton « Commencer ce craft » pour passer de la recette au suivi.
+- Ajout : rappel du départ, de la position actuelle et de l'objectif en haut du suivi.
+- Les calculs ne changent pas.
 
 ### 3.6 · 25/12/2026 · mineur
 - Ajout : choix « Je pars de » en haut de l'onglet Craft. La recette, le coût, les chances et la comparaison des méthodes partent de la base Magic ou de l'objet Rare indiqué.

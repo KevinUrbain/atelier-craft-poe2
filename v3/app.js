@@ -223,7 +223,7 @@ const OMEN = { 'Omen of Sinistral Necromancy': 'pour viser un préfixe', 'Omen o
 function thenTxt(n) {
   if (!n) return ''; if (n.restart) return 'Le plus souvent, repars d’une nouvelle base.';
   const why = n.type === 'annul' ? (n.mats['Omen of Light'] ? ' pour retirer seulement l’affixe Desecrated' : ' pour retirer un affixe') : n.type === 'chaos' ? ' pour remplacer un affixe' : n.type === 'forge' || n.type === 'blood' ? ' et le Reforging Bench' : '';
-  return `Le plus souvent, utilise ${matsTxt(n.mats)}${why}, puis indique le résultat dans « Mon objet ».`;
+  return `Le plus souvent, utilise ${matsTxt(n.mats)}${why}, puis indique le résultat dans « Où j’en suis ».`;
 }
 function desHtml(r, T, at) {
   const d = r.des, k = r.steps.findIndex(x => x.type === 'desecrate'), exo = T.some(t => G(t.g).k === 'd'), wrap = (title, body) => `<h3>${title}</h3>${body}`;
@@ -295,6 +295,13 @@ function editHtml(it, x) {
   const sec = (s, n) => { const l = it.mods.map((m, i) => [m, i]).filter(([m]) => side(m) === s), one = s === 'p' ? 'préfixe' : 'suffixe'; return cap ? `<section class="affixes ${s}"><div class="side"><b>${n}</b> <span>${l.length} / ${cap}</span></div>${l.map(a => row(...a)).join('')}${l.length < cap ? `<div class="mod new">${statSel(x + 'add-' + s, s, it.mods, null, `Ajouter le ${one}${x === 'm' ? ' obtenu' : ''}…`, `<option value="?">Autre ${one}, non précisé</option>`)}</div>` : ''}</section>` : ''; };
   return sec('p', 'Préfixes') + sec('s', 'Suffixes');
 }
+/* Départ, position actuelle et objectif, pour situer l'objet en cours. */
+function renderWhere() {
+  const T = need(), on = !atStart() || !!st.item.spent; $('go').innerHTML = T.length ? `<a class="btn main" href="#suivi">${on ? 'Reprendre mon craft' : 'Commencer ce craft'}</a>${on ? '' : '<p class="dim">Fais la première action en jeu, puis note le résultat dans « Où j’en suis ».</p>'}` : '';
+  if (!T.length) { $('where').innerHTML = ''; return; }
+  const m = toState().m, g = goal(), total = g ? E.pop(g.req) + g.any.reduce((a, x) => a + x.n, 0) : T.length, have = g ? E.pop(m & g.req) + g.any.reduce((a, x) => a + Math.min(x.n, E.pop(m & x.mask)), 0) : E.pop(m), R = ['Base blanche', 'Base Magic', 'Objet Rare'];
+  $('where').innerHTML = `<ol class="route"><li><b>Départ</b>${R[started() ? st.start.r : 0]}</li><li class="now"><b>Maintenant</b>${R[st.item.r]}, ${have} affixe${have > 1 ? 's' : ''} voulu${have > 1 ? 's' : ''} sur ${total}</li><li><b>Objectif${souple() ? ', par exemple' : ''}</b>${esc(ideal().map(t => `${short(G(t.g))} T${t.tier + 1}`).join(', '))}</li></ol>`;
+}
 function renderMine() {
   const it = st.item;
   $('mine').className = 'item r' + it.r;
@@ -305,8 +312,8 @@ const targetOf = m => { const g = m.g && G(m.g); return g ? need().find(t => t.g
 function renderStart() {
   const it = st.start; document.querySelectorAll('#from button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.f === it.r));
   if (!it.r) { $('startitem').innerHTML = ''; return; }
-  const out = it.mods.map((m, i) => [m, i]).filter(([m]) => m.g && !targetOf(m)).map(([m, i]) => { const t = need().find(t => G(t.g).f === G(m.g).f && G(t.g).s === G(m.g).s); return `<p><b>${esc(short(G(m.g)))} T${m.tier + 1}</b> ${t ? 'bloque l’affixe que tu vises : il faudra le retirer.' : 'n’est pas dans ton objet visé : il compte comme un raté.'}</p><div class="outs"><button type="button" data-want="${i}">Viser cet affixe</button></div>`; });
-  $('startitem').innerHTML = `<article class="item r${it.r}">${head(it.r)}${editHtml(it, 'b')}</article>${out.length ? `<div class="aside">${out.join('')}</div>` : ''}<p class="dim">${it.mods.length ? 'Cet objet est aussi repris dans « Mon objet en jeu », où tu notes chaque résultat.' : 'Indique ses affixes ici, ou <a href="#pastebox">colle le texte copié en jeu</a>.'}</p>`;
+  const out = it.mods.map((m, i) => [m, i]).filter(([m]) => m.g && !targetOf(m)).map(([m, i]) => { const t = need().find(t => G(t.g).f === G(m.g).f && G(t.g).s === G(m.g).s); return `<p><b>${esc(short(G(m.g)))} T${m.tier + 1}</b> ${t ? 'bloque l’affixe que tu vises : il faudra le retirer.' : 'n’est pas dans ton objectif : il compte comme un raté.'}</p><div class="outs"><button type="button" data-want="${i}">Viser cet affixe</button></div>`; });
+  $('startitem').innerHTML = `<article class="item r${it.r}">${head(it.r)}${editHtml(it, 'b')}</article>${out.length ? `<div class="aside">${out.join('')}</div>` : ''}<p class="dim">${it.mods.length ? 'Cet objet est repris dans « Où j’en suis », où tu notes chaque résultat.' : 'Indique ses affixes ici, ou <a href="#pastebox">colle le texte copié en jeu</a>.'}</p>`;
 }
 /* Tout changement de l'objet de départ remet « Mon objet » au départ ; « Annuler » le rétablit. */
 const setStart = f => { hist.push(JSON.stringify(st.item)); f(st.start); const spent = st.item.spent; st.item = started() ? structuredClone(st.start) : blank(); if (spent) st.item.spent = spent; st.variant = null; render(); };
@@ -490,7 +497,7 @@ function drawFinals() {
   if (!fin) return; const { v, n, done } = fin, P = allPrices(), g = cls.group, jewel = g === 'jewel', noSocket = g === 'jewellery' || cls.label === 'Quivers';
   const up = noSocket ? .25 : .5, same = noSocket ? .5 : .25, ev = same * v + up * v * gamble.up + .25 * v * gamble.down, cost = P['Vaal Orb'] ?? 0, d = ev - v - cost, be = (1 - same - .25 * gamble.down + cost / v) / up;
   const cor = [...new Set(mods.filter(m => m.k === 'c').map(m => m.t))].slice(0, 3), all = Math.pow(23 / 45, n), sc = (P['Omen of Sanctification'] ?? 0) + (P['Divine Orb'] ?? 1);
-  $('finals').innerHTML = `<h3>Finitions risquées</h3><p>Calculées pour ${done ? 'ton objet actuel' : 'l’objet visé'}, estimé à ${money(v)}. L’objet n’est plus modifiable ensuite.</p>
+  $('finals').innerHTML = `<h3>Finitions risquées</h3><p>Calculées pour ${done ? 'ton objet actuel' : 'ton objectif'}, estimé à ${money(v)}. L’objet n’est plus modifiable ensuite.</p>
   <h4>Vaal Orb</h4>${jewel ? '<p>Les chances ne sont pas connues pour les Jewels. Je ne donne donc pas de verdict.</p>' : `<div class="finder"><label class="num">Valeur si réussi (×)<input id="g-up" type="number" min="0" step="0.1" value="${gamble.up}"></label><label class="num">Valeur si raté (×)<input id="g-down" type="number" min="0" step="0.1" value="${gamble.down}"></label></div>
   <p class="verdict ${d > 0 ? 'good' : 'bad'}">${d > 0 ? `Tente : ${money(d)} de gain moyen` : `Vends plutôt : ${money(-d)} de perte moyenne`}</p><p>${pct(same)} sans effet, 25 % d’enchantement${noSocket ? '' : ', 25 % de socket en plus'}, 25 % d’affixes modifiés. Il faut qu’une réussite multiplie la valeur par ${nf(be, 2)} pour être à l’équilibre.${cor.length ? ` Enchantements possibles : ${esc(cor.join(' ; '))}.` : ''}</p><p class="dim">Chances relevées par la communauté avant la 1.0. Les deux multiplicateurs sont à ajuster selon ton objet.</p>`}
   <h4>Omen of Sanctification et Divine Orb</h4><p>Chaque affixe est multiplié au hasard entre 0,78 et 1,22. En moyenne, rien ne change. Avec ${n} affixe${n > 1 ? 's' : ''}, tu as ${pct(all)} de chances qu’aucun ne baisse, pour ${money(sc)}. ${n > 3 ? 'À réserver à un objet que tu gardes pour toi.' : 'Intéressant surtout quand un seul affixe fait le prix.'}</p>`;
@@ -620,7 +627,7 @@ $('prices').addEventListener('change', e => { const n = e.target.dataset.n, v = 
 $('basecost').addEventListener('change', e => { st.baseEx = Math.max(0, parseFloat(e.target.value) || 0); render(); });
 $('ilvl').addEventListener('change', e => { st.ilvl = Math.min(100, Math.max(1, parseInt(e.target.value) || 82)); e.target.value = st.ilvl; refreshLevel(); });
 
-function render() { renderCard(); renderStart(); renderMine(); save(); clearTimeout(timer); $('recette').classList.add('busy'); seq++; timer = setTimeout(renderRecipe, 120); }
+function render() { renderCard(); renderStart(); renderMine(); renderWhere(); save(); clearTimeout(timer); $('recette').classList.add('busy'); seq++; timer = setTimeout(renderRecipe, 120); }
 async function start(d) {
   try { const s = d?.st || stored(KEY); if (s?.cls) st = { ...st, ...clean(s), off: s.off || [], prices: s.prices || {}, baseEx: s.baseEx ?? 6, cid: s.cid || null }; const k = stored(KEYDB); if (k?.crafts) db = { crafts: k.crafts, obs: k.obs || [] }; } catch { }
   readShare();

@@ -2,7 +2,7 @@
    .github/workflows/retours.yml recopie ensuite les deux dans retours/retours.txt. Aucune clé ni donnée n'est stockée ici. */
 (function (root) {
   'use strict';
-  const VERSION = '3.6', REPO = 'https://github.com/KevinUrbain/atelier-craft-poe2', MAXURL = 7500;
+  const VERSION = '3.7', REPO = 'https://github.com/KevinUrbain/atelier-craft-poe2', MAXURL = 7500;
   const F = root.PoeFeedback = { VERSION, context: () => ({ text: '', link: '' }) };   // chaque page fournit son contexte
   const box = document.getElementById('retour'); if (!box) return;
   document.querySelectorAll('[data-version]').forEach(e => e.textContent = VERSION);

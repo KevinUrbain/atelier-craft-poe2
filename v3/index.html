@@ -24,14 +24,16 @@
     </div>
   </div>
 </header>
-<div class="jump"><nav class="scroll" aria-label="Sections"><a href="#objectif">Objectif</a><a href="#recette">Recette</a><a href="#suivi">Mon objet</a><a href="#mescrafts">Mes crafts</a><a href="#methodes">Méthodes</a><a href="#prix">Prix</a><a href="#retour">Signaler</a></nav></div>
+<div class="jump"><nav class="scroll" aria-label="Sections"><a href="#depart">1. Départ</a><a href="#but">2. Objectif</a><a href="#recette">3. Recette</a><a href="#suivi">4. Suivi</a><a href="#mescrafts">Mes crafts</a><a href="#methodes">Méthodes</a><a href="#prix">Prix</a><a href="#retour">Signaler</a></nav></div>
 <main>
   <section class="band" id="objectif"><div class="wrap two">
     <div>
-      <h2>Je pars de</h2>
+      <h2 class="stage" id="depart"><span>1</span>Mon point de départ</h2>
+      <p class="lead">Ce que tu as avant de commencer. Laisse « Base blanche » si tu pars de zéro.</p>
       <div id="from" class="seg tri" role="group" aria-label="Point de départ"><button type="button" data-f="0">Base blanche<small>Aucun affixe</small></button><button type="button" data-f="1">Base Magic<small>1 ou 2 affixes</small></button><button type="button" data-f="2">Objet Rare<small>Déjà commencé</small></button></div>
       <div id="startitem"></div>
-      <h2 style="margin-top:26px">Objet visé</h2>
+      <h2 class="stage" id="but"><span>2</span>Mon objectif</h2>
+      <p class="lead">L’objet que tu veux obtenir à la fin.</p>
       <div id="mode" class="seg" role="group" aria-label="Type de craft"><button type="button" data-m="strict">Craft recherché<small>Affixes exacts</small></button><button type="button" data-m="souple">Craft souple<small>Plusieurs résultats acceptés</small></button></div>
       <p id="modehelp" class="dim"></p>
       <label class="field">Version à viser<select id="preset"></select></label>
@@ -39,19 +41,22 @@
       <div id="starts" class="more" aria-live="polite"></div>
     </div>
     <div id="recette">
-      <h2>Recette de craft</h2>
+      <h2 class="stage"><span>3</span>La recette</h2>
+      <p class="lead">Le chemin le moins cher entre ton départ et ton objectif. Elle ne change pas pendant le craft.</p>
       <div class="finder budget"><label class="grow">Mon budget (facultatif)<input id="budget" type="number" min="0" step="any" inputmode="decimal" placeholder="Par exemple 10"></label><label>Monnaie<select id="unit"><option value="div">Divine</option><option value="ex">Exalted</option><option value="chaos">Chaos</option></select></label></div>
       <div id="summary" aria-live="polite"></div>
       <div id="buy" aria-live="polite"></div>
       <ol id="steps"></ol>
+      <div id="go"></div>
       <div id="desec" class="more"></div>
       <div id="after"></div>
       <div id="plan" class="more"></div>
     </div>
   </div></section>
   <section class="band alt" id="suivi"><div class="wrap">
-    <h2>Mon objet en jeu</h2>
-    <p class="lead">Indique ce que tu as réellement obtenu. L’atelier donne la prochaine action et une estimation de valeur.</p>
+    <h2 class="stage"><span>4</span>Où j’en suis</h2>
+    <p class="lead">Pendant le craft, ne touche plus qu’à cette partie. Note ce que tu obtiens après chaque orbe : l’atelier compare ton objet à ton objectif et donne la prochaine action.</p>
+    <div id="where"></div>
     <div class="two">
       <div><article id="mine" class="item"></article>
         <details id="pastebox"><summary>Coller le texte de l’objet</summary>

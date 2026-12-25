@@ -163,7 +163,7 @@ $('all').addEventListener('click', async e => {
 /* ---------- objet collé ---------- */
 $('readpaste').addEventListener('click', async () => {
   const raw = $('paste').value, msg = $('pastemsg'), h = raw.trim() && I.header(raw, idx.classes); if (!h) { msg.textContent = raw.trim() ? 'Base non reconnue. Le texte doit venir du jeu en anglais.' : 'Colle d’abord le texte de l’objet.'; return; }
-  if (h.r === 2) { msg.textContent = 'Cet objet est Rare. Lis-le dans l’onglet Craft, section « Mon objet ».'; return; }
+  if (h.r === 2) { msg.textContent = 'Cet objet est Rare. Lis-le dans l’onglet Craft, partie « Où j’en suis ».'; return; }
   if (h.ilvl) { st.ilvl = Math.min(100, h.ilvl); $('ilvl').value = st.ilvl; }
   await choose(h.cls, h.base, { p: null, s: null });
   let { out, miss } = I.mods(raw, groups);
