@@ -15,7 +15,7 @@ if (typeof importScripts === 'function') importScripts('engine.js');
   const row = (id, S, extra) => ({ id, x: S.x, bases: bases(S), q: PoeEngine.risk(S, 0, S.M.baseCost, 250).q, ...extra });
   const JOBS = {
     cost: (m, S) => ({ ok: true, x: S.x }),
-    solve: (m, S) => { const { n, ...use } = PoeEngine.consumption(S, 0); return { ok: true, x: S.x, perTry: S.perTry, N: S.N, steps: PoeEngine.recipe(S, 0).map(strip), use, des: PoeEngine.desecration(S, { ...use, n }), q: PoeEngine.risk(S, 0).q }; },
+    solve: (m, S) => { const { n, ...use } = PoeEngine.consumption(S, 0), steps = PoeEngine.recipe(S, 0).map(strip), ds = steps.find(d => d.type === 'desecrate'); return { ok: true, x: S.x, perTry: S.perTry, N: S.N, steps, use, des: PoeEngine.desecration(S, { ...use, n }, ds ? S.ids.get(S.M.enc(ds.state)) : -1), q: PoeEngine.risk(S, 0).q }; },
     advise: (m, S) => { const id = S.ids.get(S.M.enc(m.state)); return { ok: true, x: S.x, d: strip(PoeEngine.describe(S, id)), q: PoeEngine.risk(S, id, S.M.baseCost, 200).q }; },
     /* Trois façons de faire : la moins chère, celle qui use le moins de bases, celle sans omen ni mécanique avancée. */
     compare: (m, S) => {

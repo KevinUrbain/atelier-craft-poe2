@@ -445,10 +445,24 @@
   /* Probabilité que le coût reste sous une somme. */
   const within = (q, v) => { if (v < q[0]) return 0; let a = 0, b = q.length - 1; if (v >= q[b]) return 1; while (b - a > 1) { const m = a + b >> 1; if (q[m] <= v) a = m; else b = m; } return (a + (v - q[a]) / Math.max(q[b] - q[a], 1e-12)) / (q.length - 1); };
   /* Place de la désécration dans la recette : combien de fois par objet fini, et dans quel cas le plus souvent. */
-  function desecration(S, use) {
+  /* Usage de la désécration dans une recette. stepId : étape numérotée qui désacralise, s'il y en a une ;
+     sinon on détaille le cas le plus fréquent (plan B). */
+  function desecration(S, use, stepId = -1) {
     const mult = 1 / Math.max(S.perTry, 1e-15); let times = 0, top = -1, w = 0;
     for (let i = 0; i < S.N; i++) if (use.n[i] && S.acts[i] && S.pi[i] >= 0 && S.acts[i][S.pi[i]].type === 'desecrate') { times += use.n[i] * mult; if (use.n[i] > w) { w = use.n[i]; top = i; } }
-    return { times, top: top < 0 ? null : describe(S, top), light: (use.mats['Omen of Light'] || 0) * mult };
+    const id = stepId >= 0 ? stepId : top;
+    return { times, top: id < 0 ? null : describe(S, id), res: id < 0 ? null : results(S, id), light: (use.mats['Omen of Light'] || 0) * mult };
+  }
+  /* Quatre issues qui ne se recoupent pas : objet fini, progrès, raté sans perte, bon affixe perdu.
+     next : la suite la plus fréquente après chaque issue. */
+  function results(S, id) {
+    const R = {};
+    for (const o of describe(S, id).outs) {
+      const k = o.done ? 'done' : o.lost || !o.state ? 'lost' : o.gain ? 'gain' : 'miss', r = R[k] ||= { p: 0, by: {} }; r.p += o.p;
+      const n = o.done ? null : o.restart ? { restart: true } : describe(S, o.id), key = !n ? '' : n.restart ? 'x' : JSON.stringify(n.mats); (r.by[key] ||= { p: 0, next: n && (n.restart ? { restart: true } : { type: n.type, mats: n.mats }) }).p += o.p;
+    }
+    for (const r of Object.values(R)) { r.next = Object.values(r.by).sort((a, b) => b.p - a.p)[0].next; delete r.by; }
+    return R;
   }
   root.PoeEngine = { desecration, risk, within, CATALYST, CATA_Q, MAXT, JP, JS, groupMods, essencesFor, solve, describe, recipe, consumption, nums, pop, FORGE };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -25,3 +25,4 @@ Le stockage du navigateur est séparé de la version 1 (`atelier-poe2-v3`, `atel
 - Code couleur (en tête de `style.css`) : or pour Rare et l'onglet Craft, bleu pour Magic et l'onglet Bases chères, orange pour les préfixes, turquoise pour les suffixes, vert / ambre / rouge pour les chances et les verdicts. Chaque type de stat a sa couleur (`KINDS` dans `item.js`), toujours accompagnée d'un mot.
 - Affixes, tiers, rôles et états se choisissent dans des menus déroulants (`PoeItem.options`).
 - À la première ouverture, les crafts et réglages de la version 2 sont copiés. Ensuite, chaque version garde les siens.
+- Désécration : étape numérotée quand la recette passe par elle, sinon section « Plan B » avec le cas le plus fréquent, l'étape concernée et les quatre issues possibles (`results` dans `engine.js`).

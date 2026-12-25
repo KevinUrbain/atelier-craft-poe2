@@ -187,10 +187,10 @@ function aim(d, next) {
   return VERB[d.type] + (d.type === 'exalt' ? ', n’importe lequel convient' : '');
 }
 const failTxt = f => f.restart || f.next?.restart ? 'repars d’une nouvelle base' : f.next?.mats ? 'utilise ' + matsTxt(f.next.mats) : 'l’objet est déjà bon';
-function stepHtml(d, next) {
+function stepHtml(d, next, planB) {
   if (d.restart) return '<li><div>Repars d’une nouvelle base.</div></li>';
   const good = d.pick?.gain || d.type === 'fracture', p = good ? d.type === 'fracture' ? d.outs.filter(o => o.fract).reduce((s, o) => s + o.p, 0) : d.outs.filter(o => o.gain && (E.pop(d.pick.gain) < 2 || (o.gain & d.pick.gain) === d.pick.gain)).reduce((s, o) => s + o.p, 0) : 1, sure = p > .9995;
-  return `<li><div>${good ? `<span class="chance ${p < .1 ? 'bad' : p < .4 ? 'mid' : 'good'}">${pct(p)}<small>de réussite</small></span>` : ''}${matsHtml(d.mats)}<div>${esc(aim(d, next))}.</div>${good && !sure ? `<div class="bar"><i class="${p < .1 ? 'bad' : p < .4 ? 'mid' : 'good'}" style="width:${Math.max(p * 100, .5)}%"></i></div>` : ''}<div class="odds">${good && !sure ? `<span>1 chance sur ${nf(1 / p, p > .3 ? 1 : 0)}</span>` : ''}<span class="dim">${money(d.cost)} par essai</span></div>${good && !sure && d.fail.length ? `<div class="fail"><b>Si c’est raté :</b> ${esc([...new Set(d.fail.map(failTxt))].slice(0, 2).join(', ou '))}.</div>` : ''}</div></li>`;
+  return `<li><div>${good ? `<span class="chance ${p < .1 ? 'bad' : p < .4 ? 'mid' : 'good'}">${pct(p)}<small>de réussite</small></span>` : ''}${matsHtml(d.mats)}<div>${esc(aim(d, next))}.</div>${good && !sure ? `<div class="bar"><i class="${p < .1 ? 'bad' : p < .4 ? 'mid' : 'good'}" style="width:${Math.max(p * 100, .5)}%"></i></div>` : ''}<div class="odds">${good && !sure ? `<span>1 chance sur ${nf(1 / p, p > .3 ? 1 : 0)}</span>` : ''}<span class="dim">${money(d.cost)} par essai</span></div>${good && !sure && d.fail.length ? `<div class="fail"><b>Si c’est raté :</b> ${esc([...new Set(d.fail.map(failTxt))].slice(0, 2).join(', ou '))}.</div>` : ''}${planB ? '<p class="flag"><a href="#desec">Plan B possible ici : désécration</a></p>' : ''}</div></li>`;
 }
 const LINE = (n, q) => `<li><b>${nf(q, q < 10 ? 1 : 0)}</b> ${icon(n)} ${esc(n)}</li>`;
 function finishing() {
@@ -202,19 +202,44 @@ function finishing() {
   out.push(`Utilise des Divine Orb (${money(1)}) si les valeurs sont basses dans leur tier. Les affixes fracturés ne changent pas.`);
   return out;
 }
-/* La recette suit la branche favorable : on dit ici quand la désécration sert ailleurs. */
-function desHtml(r, T) {
-  const d = r.des, vis = r.steps.some(x => x.type === 'desecrate'), exo = T.some(t => G(t.g).k === 'd'), out = [];
-  if (exo) out.push('<p id="rare">Les chances supposent que tous les affixes exclusifs Desecrated sont aussi fréquents. Des relevés de joueurs montrent que certains sortent bien moins souvent.</p>');
-  if (st.off.includes('desecrate') || st.variant?.id === 'simple') out.push('<p class="dim">La désécration est désactivée pour cette recette.</p>');
-  else if (!d.times || d.times < .02) out.push('<p class="dim">Elle a été essayée dans le calcul, mais elle ne fait pas baisser le coût de cet objet aux prix actuels.</p>');
-  else {
-    const o = d.top.state, have = names(o.m), bad = o.p + o.s, n = d.times < 1 ? `dans environ ${pct(d.times)} des objets finis` : `environ ${nf(d.times, d.times < 10 ? 1 : 0)} fois par objet fini`;
-    out.push(`<p>${vis ? 'Elle fait partie de la recette' : 'Elle sert de rattrapage quand la suite prévue échoue'} : ${n}.</p>`);
-    if (!vis) out.push(`<p>Cas le plus fréquent : ${have.length ? `tu as déjà ${esc(have.join(', '))}` : 'aucun affixe visé n’est encore là'}${bad ? `, avec ${bad} raté${bad > 1 ? 's' : ''}` : ''}.</p>${matsHtml(d.top.mats)}<p><b class="good">${pct(d.top.pGain)}</b> de chances d’obtenir un affixe visé, pour ${money(d.top.cost)}.</p>`);
-    if (d.light > .02) out.push('<p>Si la révélation est mauvaise, Omen of Light avec Orb of Annulment retire seulement l’affixe Desecrated et permet de recommencer.</p>');
-  }
-  return `<h3>Désécration</h3>${out.join('')}`;
+/* ---------- désécration : étape numérotée, ou plan B hors de la suite favorable ---------- */
+const desOff = () => st.off.includes('desecrate') || st.variant?.id === 'simple';
+const taken = (o, s) => need().filter((t, i) => o.m >> i & 1 && G(t.g).s === s).length + o[s];
+/* Étape après laquelle le plan B peut servir : la dernière dont l'objet, déjà Rare, n'a pas plus d'affixes que dans ce cas. */
+function planBStep(r) {
+  const d = r.des; if (desOff() || !d.top || d.times < .02 || r.steps.some(x => x.type === 'desecrate')) return -1;
+  const total = o => taken(o, 'p') + taken(o, 's'), n = total(d.top.state); let k = -1;
+  r.steps.forEach((x, i) => { const o = r.steps[i + 1]?.state || x.pick?.state; if (o?.r === 2 && (k < 0 || total(o) <= n)) k = i; });
+  return k;
+}
+function often(t) {
+  if (t >= 1.5) return `environ ${nf(t, t < 10 ? 1 : 0)} fois par objet fini`; if (t > .9) return 'environ 1 fois par objet fini';
+  const d = [2, 3, 4, 5, 10, 20, 50].find(d => Math.round(t * d) >= 1 && Math.abs(Math.round(t * d) / d - t) <= .12 * t) || 50, n = Math.max(1, Math.round(t * d)); return `environ ${n} fois pour ${d} objets finis`;
+}
+const OMEN = { 'Omen of Sinistral Necromancy': 'pour viser un préfixe', 'Omen of Dextral Necromancy': 'pour viser un suffixe', 'Omen of Abyssal Echoes': 'pour pouvoir relancer une fois les trois options' };
+function thenTxt(n) {
+  if (!n) return ''; if (n.restart) return 'Le plus souvent, repars d’une nouvelle base.';
+  const why = n.type === 'annul' ? (n.mats['Omen of Light'] ? ' pour retirer seulement l’affixe Desecrated' : ' pour retirer un affixe') : n.type === 'chaos' ? ' pour remplacer un affixe' : n.type === 'forge' || n.type === 'blood' ? ' et le Reforging Bench' : '';
+  return `Le plus souvent, utilise ${matsTxt(n.mats)}${why}, puis indique le résultat dans « Mon objet ».`;
+}
+function desHtml(r, T, at) {
+  const d = r.des, k = r.steps.findIndex(x => x.type === 'desecrate'), exo = T.some(t => G(t.g).k === 'd'), wrap = (title, body) => `<h3>${title}</h3>${body}`;
+  const rare = exo ? '<p id="rare">Les chances supposent que tous les affixes exclusifs Desecrated sont aussi fréquents. Des relevés de joueurs montrent que certains sortent bien moins souvent.</p>' : '';
+  if (desOff()) return wrap('Désécration', rare + '<p class="dim">La désécration est désactivée pour cette recette.</p>');
+  if (!d.top || k < 0 && d.times < .02) return wrap('Désécration', rare + '<p class="dim">Tu n’en as pas besoin ici : elle ne fait pas baisser le coût de cet objet aux prix actuels.</p>');
+  const o = d.top.state, m = d.top.mats, max = maxA(), have = names(o.m), miss = missing(o), full = s => taken(o, s) >= max, word = { p: 'préfixe', s: 'suffixe' };
+  const only = m['Omen of Sinistral Necromancy'] ? 'p' : m['Omen of Dextral Necromancy'] ? 's' : null, both = full('p') && full('s');
+  const room = both ? 'Ses emplacements sont tous pris.' : full('p') || full('s') ? `Ses ${max} ${full('p') ? 'préfixes' : 'suffixes'} sont déjà pris, mais il reste de la place en ${full('p') ? 'suffixe' : 'préfixe'}.` : 'Il reste de la place pour un affixe.';
+  const lock = o.f && o.f < E.JP ? ` ${tname(o.f - 1)} est déjà Fractured, il ne peut pas être retiré.` : '';
+  const lose = only && full(only) ? ` Comme les ${word[only]}s sont pleins, un ${word[only]} est retiré au hasard.` : !only && both ? ' Comme l’objet est plein, un affixe est retiré au hasard.' : '';
+  const omens = Object.keys(m).filter(n => /^Omen/.test(n)), bone = Object.keys(m).find(n => !/^Omen/.test(n)), aimed = either(names(d.top.outs.reduce((a, x) => a | (x.gain || 0), 0)));
+  const R = d.res, row = (x, cls, txt) => x && x.p > .0005 ? `<li><b class="chance ${cls}">${pct(x.p)}</b><span>${txt} ${esc(thenTxt(x.next))}</span></li>` : '';
+  return wrap(k >= 0 ? `Désécration : étape ${k + 1}` : `Plan B : désécration${at >= 0 ? `, après l’étape ${at + 1}` : ''}`, `<div class="planb">${rare}
+  <p>${k >= 0 ? 'C’est une étape normale de la recette. Voici comment la faire.' : 'Si toutes les étapes réussissent, tu n’en as pas besoin. Voici le cas le plus fréquent où elle sert.'}</p>
+  <h4>Quand ?</h4><p>Ton objet est Rare. ${have.length ? `Il a ${esc(have.length > 1 ? have.slice(0, -1).join(', ') + ' et ' + have.at(-1) : have[0])}` : 'Il n’a encore aucun affixe visé'}${miss.length ? `${have.length ? ', mais il manque' : '. Il manque'} ${esc(miss.length > 1 ? miss.slice(0, -1).join(', ') + ' et ' + miss.at(-1) : miss[0])}` : ''}.${esc(lock)} ${room}</p>
+  <h4>Comment ?</h4><ol>${omens.map(n => `<li>Active <span class="mat">${icon(n)}${esc(n)}</span>${OMEN[n] ? `, ${OMEN[n]}` : ', pour garantir un affixe exclusif de ce seigneur'}.</li>`).join('')}<li>Utilise <span class="mat">${icon(bone)}${esc(bone)}</span> sur l’objet.${lose}</li><li>Va au Well of Souls et choisis ${esc(aimed)} si l’option est proposée.</li></ol>
+  <h4>Résultat, pour ${money(d.top.cost)} par essai</h4><ul class="res">${row(R.done, 'good', 'L’objet est fini.')}${row(R.gain, 'good', 'Tu gagnes un affixe visé sans rien perdre.')}${row(R.miss, 'mid', have.length ? 'Raté, mais tes bons affixes sont toujours là.' : 'Raté.')}${row(R.lost, 'bad', `Tu perds ${esc(either(names(d.top.outs.reduce((a, x) => a | (x.lost || 0), 0))) || 'l’objet')}.`)}</ul>
+  <p><b>Fréquence :</b> ${often(d.times)}, tous cas confondus.</p></div>`);
 }
 async function renderRecipe() {
   const my = ++seq, T = need(); main.clear(); side2.clear(); last = null; renderCrafts();
@@ -224,8 +249,8 @@ async function renderRecipe() {
   if (!r.ok) { lead.innerHTML = '<p class="bad verdict">Aucune recette ne permet cet objet.</p><p>Vérifie l’item level, retire un affixe obligatoire ou réactive une méthode plus bas.</p>' + (st.variant ? '<button type="button" data-v="best">Revenir à la méthode la moins chère</button>' : '') + ''; $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
   const total = r.x + c.baseCost, minL = Math.max(...T.map(t => G(t.g).k === 'n' ? G(t.g).tiers[t.tier].l : G(t.g).k === 'e' ? 1 : 65)), est = T.some(t => G(t.g).tiers[t.tier].e);
   lead.innerHTML = `<div class="facts"><div><b>${money(total)}</b><span>coût moyen</span></div><div><b>${nf(Math.max(1, r.use.bases + 1 > 1 && r.perTry < 1 ? 1 / r.perTry : 1), 0)}</b><span>bases utilisées en moyenne</span></div><div><b>${minL}</b><span>item level conseillé</span></div></div>${total > 500 ? `<p class="mid">Objet hors de portée pour la plupart des joueurs. ${souple() ? 'Accepte des tiers plus bas ou demande moins d’affixes au choix' : 'Accepte un tier plus bas ou passe en craft souple'} : le coût chute vite.</p>` : ''}${est ? '<p class="dim" id="sens">Le poids d’au moins un affixe visé est estimé, le coût l’est donc aussi.</p>' : ''}`;
-  $('steps').innerHTML = r.steps.map((d, i) => stepHtml(d, r.steps[i + 1])).join('');
-  $('desec').innerHTML = desHtml(r, T);
+  const at = planBStep(r); $('steps').innerHTML = r.steps.map((d, i) => stepHtml(d, r.steps[i + 1], i === at)).join('');
+  $('desec').innerHTML = desHtml(r, T, at);
   const mult = r.perTry < 1 ? 1 / r.perTry : 1, shop = Object.entries(r.use.mats).map(([n, q]) => [n, q * mult]).filter(a => a[1] >= .05).sort((a, b) => b[1] * (c.prices[b[0]] || 0) - a[1] * (c.prices[a[0]] || 0)).slice(0, 14);
   $('after').innerHTML = `<h3 style="margin-top:20px">Finitions</h3><ul>${finishing().map(x => `<li>${esc(x)}</li>`).join('')}</ul><details id="shop"><summary>Quantités moyennes à prévoir</summary><ul class="shop">${shop.map(a => LINE(...a)).join('')}</ul><p class="dim">C’est une moyenne, reprises comprises.</p></details>`;
   renderPlan(); renderAdvice(my, c); renderValue(my); extras(my, c, T, est);
