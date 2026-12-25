@@ -3,7 +3,7 @@ if (typeof importScripts === 'function') importScripts('engine.js');
 (function (root) {
   const cache = new Map();
   function get(cfg, extra) {
-    const key = JSON.stringify([cfg.cls, cfg.ilvl, cfg.baseCost, cfg.effort, cfg.hitMul, cfg.goal, cfg.disabled, cfg.priceKey, cfg.targets.map(t => [t.k, t.s, t.f, t.g, t.t, t.minLevel])]);
+    const key = JSON.stringify([cfg.cls, cfg.ilvl, cfg.baseCost, cfg.effort, cfg.hitMul, cfg.rare, cfg.goal, cfg.disabled, cfg.priceKey, cfg.targets.map(t => [t.k, t.s, t.f, t.g, t.t, t.minLevel])]);
     let S = cache.get(key); const more = extra || [];
     if (!S || S.ok && more.some(e => !S.ids.has(S.M.enc(e)))) {
       S = PoeEngine.solve(cfg, more); cache.delete(key); cache.set(key, S); if (cache.size > 5) cache.delete(cache.keys().next().value);
@@ -15,7 +15,7 @@ if (typeof importScripts === 'function') importScripts('engine.js');
   const row = (id, S, extra) => ({ id, x: S.x, bases: bases(S), q: PoeEngine.risk(S, 0, S.M.baseCost, 250).q, ...extra });
   const JOBS = {
     cost: (m, S) => ({ ok: true, x: S.x }),
-    solve: (m, S) => ({ ok: true, x: S.x, perTry: S.perTry, N: S.N, steps: PoeEngine.recipe(S, 0).map(strip), use: PoeEngine.consumption(S, 0), q: PoeEngine.risk(S, 0).q }),
+    solve: (m, S) => { const { n, ...use } = PoeEngine.consumption(S, 0); return { ok: true, x: S.x, perTry: S.perTry, N: S.N, steps: PoeEngine.recipe(S, 0).map(strip), use, des: PoeEngine.desecration(S, { ...use, n }), q: PoeEngine.risk(S, 0).q }; },
     advise: (m, S) => { const id = S.ids.get(S.M.enc(m.state)); return { ok: true, x: S.x, d: strip(PoeEngine.describe(S, id)), q: PoeEngine.risk(S, id, S.M.baseCost, 200).q }; },
     /* Trois façons de faire : la moins chère, celle qui use le moins de bases, celle sans omen ni mécanique avancée. */
     compare: (m, S) => {
@@ -28,6 +28,8 @@ if (typeof importScripts === 'function') importScripts('engine.js');
     },
     /* Prix maximal d'une base déjà commencée : ce qu'elle fait économiser par rapport à une base blanche. */
     starts: (m, S) => ({ ok: true, list: m.states.map((s, i) => ({ i, worth: S.x + S.M.baseCost - S.V[S.ids.get(S.M.enc(s))] })) }),
+    /* Coût si l'affixe exclusif visé sort cinq fois moins souvent que la moyenne. */
+    rare: (m, S) => { const r = get({ ...m.cfg, rare: .2 }); return { ok: r.ok, x: r.x }; },
     /* Effet d'une erreur sur les poids estimés. */
     sens: (m, S) => { const l = [1 / 1.5, 1.5].map(hitMul => get({ ...m.cfg, hitMul })).filter(s => s.ok).map(s => s.x); return { ok: l.length === 2, lo: Math.min(S.x, ...l), hi: Math.max(S.x, ...l) }; }
   };

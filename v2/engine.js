@@ -23,6 +23,7 @@
   const MAXT = 8, JP = 10, JS = 11;
   /* Qualité de Catalyst par type d'affixe ; poids multiplié par 1 + 0,2 × qualité (chiffre communautaire). */
   const CATALYST = { life: 'Flesh Catalyst', mana: 'Neural Catalyst', defences: 'Carapace Catalyst', physical: "Uul-Netol's Catalyst", fire: "Xoph's Catalyst", cold: "Tul's Catalyst", lightning: "Esh's Catalyst", chaos: "Chayula's Catalyst", attack: 'Reaver Catalyst', caster: 'Sibilant Catalyst', speed: 'Skittering Catalyst', attribute: 'Adaptive Catalyst', minion: 'Necrotic Catalyst' };
+  const EXCL = [[.85, 1], [.14, 2], [.01, 3]];   // [fréquence, nombre d'affixes exclusifs parmi les 3 options]
   const CATA_Q = 20, CATA_MUL = 1 + .2 * CATA_Q;
 
   /* Regroupe les affixes d'une classe : un groupe = même stat, tous ses tiers (T1 en premier). */
@@ -277,16 +278,21 @@
     }
     function merge2(list) { if (!list) return null; const ks = [], out = []; for (const [p, x] of list) { const k = x === RESTART ? RESTART : enc(x), at = ks.indexOf(k); if (at >= 0) out[at][0] += p; else { ks.push(k); out.push([p, x]); } } return out; }
 
-    /* Désécration : 3 options révélées = 1 affixe exclusif + 2 affixes du pool normal (hypothèse documentée) */
+    /* Désécration : 3 options révélées. Comptage de joueurs sur 563 Rings : 1, 2 ou 3 affixes exclusifs
+       dans 85, 14 et 1 % des cas, le reste vient du pool normal. Sans affixe exclusif possible de ce côté
+       (préfixes d'armure, Sceptres, item level trop bas) : 3 options normales. */
     function reveal(o, s, F, lord, echo, altered) {
       const P = pool(F); let W = P.W[s]; for (let i = 0; i < nT; i++) if (o.m >> i & 1) W -= P.fam[i][s];
       W -= (s ? o.s : o.p) * P.jf[s];
-      const ex = altered ? oth[s] : des[s].filter(m => !lord || m.lord === lord); let left = 1; const out = [];
+      const ex = altered ? oth[s] : des[s], nE = ex.length, mix = !nE ? [[1, 0]] : altered ? [[1, 1]] : EXCL.filter(e => e[1] <= nE);
+      const mixW = mix.reduce((a, e) => a + e[0], 0), nL = lord ? ex.filter(m => m.lord === lord).length : 0; let left = 1; const out = [];
+      // chance de voir un affixe exclusif donné parmi n ; un omen de seigneur garantit le premier
+      const seeEx = (t, n) => { const m = ex.find(m => m.t === t.t); if (!m || !n) return 0; const f = cfg.rare || 1; if (!nL) return Math.min(1, n / nE) * f; const a = m.lord === lord ? 1 / nL : 0; return (a + (1 - a) * Math.min(1, (n - 1) / Math.max(1, nE - 1))) * f; };
       const order = [...T.keys()].filter(i => !(o.m >> i & 1) && side[i] === s).sort((a, b) => (T[a].k === 'n') - (T[b].k === 'n'));
       for (const i of order) {
         let p = 0;
-        if (T[i].k === 'd' && !altered || T[i].k === 'o' && altered) { if (ex.length && ex.some(m => m.t === T[i].t)) p = 1 / ex.length; }
-        else if (T[i].k === 'n' && W > 0) p = 1 - Math.pow(1 - Math.min(1, P.hit[i] / W), 2);
+        if (T[i].k === 'd' && !altered || T[i].k === 'o' && altered) { for (const [w, n] of mix) p += w / mixW * seeEx(T[i], n); }
+        else if (T[i].k === 'n' && W > 0) for (const [w, n] of mix) p += w / mixW * (1 - Math.pow(1 - Math.min(1, P.hit[i] / W), 3 - n));
         if (!p) continue; if (echo) p = 1 - (1 - p) * (1 - p);
         out.push([left * p, { ...o, m: o.m | 1 << i, d: i + 1 }]); left *= 1 - p;
       }
@@ -304,11 +310,10 @@
           const sides = sd != null ? [sd] : (nP < max || nS < max) ? [0, 1].filter(s => (s ? nS : nP) < max) : [0, 1];
           let l = [];
           for (const s of sides) {
-            if (!des[s].length && !alt) { l = null; break; }
             const start = (s ? nS : nP) < max ? [[1, o]] : removals(o, s); if (!start) { l = null; break; }
             for (const [p, x] of start) for (const [q, y] of reveal(x, s, F, lord, echo, alt)) l.push([p * q / sides.length, y]);
           }
-          if (!l) continue;
+          if (!l || lord && !sides.some(s => des[s].some(m => m.lord === lord))) continue;
           if (l.every(e => (e[1].m & ~o.m) === 0)) continue;
           const mats = { [bone]: 1 }; if (om) mats[`Omen of ${om} Necromancy`] = 1; if (lord) mats[LORD[lord]] = 1; if (echo) mats['Omen of Abyssal Echoes'] = 1;
           add('desecrate', mats, l);
@@ -381,7 +386,7 @@
       for (const [t, w] of add) cur[t] += w; active = [...next]; if (mass < 1e-7) break;
     }
     const mats = {}; for (let i = 0; i < S.N; i++) if (n[i] && S.acts[i] && S.pi[i] >= 0) { const q = S.acts[i][S.pi[i]]; for (const k in q.mats) mats[k] = (mats[k] || 0) + n[i] * q.mats[k]; }
-    return { mats, bases };
+    return { mats, bases, n };
   }
 
   /* Décrit l'action optimale d'un état : chances, réussites, échecs. */
@@ -438,5 +443,11 @@
   }
   /* Probabilité que le coût reste sous une somme. */
   const within = (q, v) => { if (v < q[0]) return 0; let a = 0, b = q.length - 1; if (v >= q[b]) return 1; while (b - a > 1) { const m = a + b >> 1; if (q[m] <= v) a = m; else b = m; } return (a + (v - q[a]) / Math.max(q[b] - q[a], 1e-12)) / (q.length - 1); };
-  root.PoeEngine = { risk, within, CATALYST, CATA_Q, MAXT, JP, JS, groupMods, essencesFor, solve, describe, recipe, consumption, nums, pop, FORGE };
+  /* Place de la désécration dans la recette : combien de fois par objet fini, et dans quel cas le plus souvent. */
+  function desecration(S, use) {
+    const mult = 1 / Math.max(S.perTry, 1e-15); let times = 0, top = -1, w = 0;
+    for (let i = 0; i < S.N; i++) if (use.n[i] && S.acts[i] && S.pi[i] >= 0 && S.acts[i][S.pi[i]].type === 'desecrate') { times += use.n[i] * mult; if (use.n[i] > w) { w = use.n[i]; top = i; } }
+    return { times, top: top < 0 ? null : describe(S, top), light: (use.mats['Omen of Light'] || 0) * mult };
+  }
+  root.PoeEngine = { desecration, risk, within, CATALYST, CATA_Q, MAXT, JP, JS, groupMods, essencesFor, solve, describe, recipe, consumption, nums, pop, FORGE };
 })(typeof self !== 'undefined' ? self : globalThis);

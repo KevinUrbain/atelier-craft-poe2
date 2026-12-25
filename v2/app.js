@@ -98,8 +98,20 @@ async function loadCls() {
   try { files[want] = files[want] || await fetch('../data/' + want + '.json').then(r => { if (!r.ok) throw 0; return r.json(); }); } catch { $('summary').innerHTML = '<p class="bad">Les affixes de cette base n’ont pas pu être chargés. Recharge la page.</p>'; return; }
   if (cls.id !== want) return; mods = files[want]; groups = E.groupMods(mods); refreshLevel();
 }
+/* Profils construits autour d'un affixe exclusif Desecrated, ajoutés à la version la plus demandée. */
+function desProfiles() {
+  const b = profils[0]; if (!b) return []; const res = /Resistances?$/, out = [];
+  const rate = g => /Thorns|Herald|Recently|Duration|Afflict|minion area/.test(g.g) ? 0 : D.demand(g);
+  for (const g of groups.filter(g => g.k === 'd' && reach(g).length && rate(g) > 0).sort((x, y) => rate(y) - rate(x))) {
+    if (out.length > 1) break; if (out.some(o => o.ex.f === g.f || res.test(o.ex.g) && res.test(g.g))) continue;
+    const put = side => { const l = b[side].filter(x => x.f !== g.f); return g.s === side ? [g, ...l].slice(0, maxA()) : l; };
+    out.push({ name: 'Avec Desecrated', desc: short(g), p: put('p'), s: put('s'), ex: g });
+  }
+  return out;
+}
 function refreshLevel() {
   profils = D.presets(cls.label, cls.group, groups, st.ilvl, maxA());
+  profils.push(...desProfiles());
   st.targets = st.targets.filter(t => G(t.g) && reach(G(t.g)).length); st.targets.forEach(t => { const g = G(t.g); t.tier = Math.min(g.tiers.length - 1, Math.max(t.tier, g.tiers.indexOf(reach(g)[0]))); });
   st.item.mods = st.item.mods.filter(m => !m.g || G(m.g)); st.item.mods.forEach(m => { if (m.g) m.tier = Math.min(m.tier, G(m.g).tiers.length - 1); });
   if (!st.targets.length && profils.length) usePreset(0); else render();
@@ -111,7 +123,8 @@ function usePreset(i) {
   else {
     // le premier préfixe reste obligatoire (sauf Jewels, limités à 2 par côté), le reste est au choix, avec un suffixe recherché de plus par rapport au profil
     const used = new Set([...p.p, ...p.s].map(g => g.f)), more = groups.filter(g => g.k === 'n' && g.s === 's' && reach(g).length && !used.has(g.f) && D.demand(g) >= .55).sort((a, b) => D.demand(b) - D.demand(a)).slice(0, 1);
-    st.targets = [...p.p.map((g, k) => mk(g, 2, k || jw ? 'any' : 'req')), ...[...p.s, ...more].map(g => mk(g, 2, 'any'))]; st.any = { p: 1, s: jw ? 1 : 2 };
+    st.targets = [...p.p.map((g, k) => mk(g, 2, g === p.ex || !k && !jw && p.ex?.s !== 'p' ? 'req' : 'any')), ...[...p.s, ...more].map(g => mk(g, 2, g === p.ex ? 'req' : 'any'))]; st.any = { p: 1, s: jw || p.ex?.s === 's' ? 1 : 2 };
+    if (jw && p.ex) st.targets.forEach(t => { if (t.g !== p.ex.id && G(t.g).s === p.ex.s) t.role = 'opt'; });   // 2 affixes suffisent sur un Jewel
   }
   fresh(); render();
 }
@@ -195,15 +208,30 @@ function finishing() {
   out.push(`Utilise des Divine Orb (${money(1)}) si les valeurs sont basses dans leur tier. Les affixes fracturés ne changent pas.`);
   return out;
 }
+/* La recette suit la branche favorable : on dit ici quand la désécration sert ailleurs. */
+function desHtml(r, T) {
+  const d = r.des, vis = r.steps.some(x => x.type === 'desecrate'), exo = T.some(t => G(t.g).k === 'd'), out = [];
+  if (exo) out.push('<p id="rare">Les chances supposent que tous les affixes exclusifs Desecrated sont aussi fréquents. Des relevés de joueurs montrent que certains sortent bien moins souvent.</p>');
+  if (st.off.includes('desecrate') || st.variant?.id === 'simple') out.push('<p class="dim">La désécration est désactivée pour cette recette.</p>');
+  else if (!d.times || d.times < .02) out.push('<p class="dim">Elle a été essayée dans le calcul, mais elle ne fait pas baisser le coût de cet objet aux prix actuels.</p>');
+  else {
+    const o = d.top.state, have = names(o.m), bad = o.p + o.s, n = d.times < 1 ? `dans environ ${pct(d.times)} des objets finis` : `environ ${nf(d.times, d.times < 10 ? 1 : 0)} fois par objet fini`;
+    out.push(`<p>${vis ? 'Elle fait partie de la recette' : 'Elle sert de rattrapage quand la suite prévue échoue'} : ${n}.</p>`);
+    if (!vis) out.push(`<p>Cas le plus fréquent : ${have.length ? `tu as déjà ${esc(have.join(', '))}` : 'aucun affixe visé n’est encore là'}${bad ? `, avec ${bad} raté${bad > 1 ? 's' : ''}` : ''}.</p>${matsHtml(d.top.mats)}<p><b class="good">${pct(d.top.pGain)}</b> de chances d’obtenir un affixe visé, pour ${money(d.top.cost)}.</p>`);
+    if (d.light > .02) out.push('<p>Si la révélation est mauvaise, Omen of Light avec Orb of Annulment retire seulement l’affixe Desecrated et permet de recommencer.</p>');
+  }
+  return `<h3>Désécration</h3>${out.join('')}`;
+}
 async function renderRecipe() {
   const my = ++seq, T = need(); main.clear(); side2.clear(); last = null; renderCrafts();
   const lead = $('summary'); $('recette').classList.add('busy');
-  if (!T.length) { $('recette').classList.remove('busy'); lead.innerHTML = '<p>Ajoute un affixe, ou coche-en un comme obligatoire, pour obtenir une recette.</p>'; $('steps').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
+  if (!T.length) { $('recette').classList.remove('busy'); lead.innerHTML = '<p>Ajoute un affixe, ou coche-en un comme obligatoire, pour obtenir une recette.</p>'; $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
   const c = cfg(T.map(engineTarget)), r = await job({ type: 'solve', cfg: c }); if (my !== seq) return; $('recette').classList.remove('busy'); if (r.ok) last = { x: r.x, total: r.x + c.baseCost, q: r.q, base: c.baseCost };
-  if (!r.ok) { lead.innerHTML = '<p class="bad verdict">Aucune recette ne permet cet objet.</p><p>Vérifie l’item level, retire un affixe obligatoire ou réactive une méthode plus bas.</p>' + (st.variant ? '<button type="button" data-v="best">Revenir à la méthode la moins chère</button>' : '') + ''; $('steps').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
+  if (!r.ok) { lead.innerHTML = '<p class="bad verdict">Aucune recette ne permet cet objet.</p><p>Vérifie l’item level, retire un affixe obligatoire ou réactive une méthode plus bas.</p>' + (st.variant ? '<button type="button" data-v="best">Revenir à la méthode la moins chère</button>' : '') + ''; $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
   const total = r.x + c.baseCost, minL = Math.max(...T.map(t => G(t.g).k === 'n' ? G(t.g).tiers[t.tier].l : G(t.g).k === 'e' ? 1 : 65)), est = T.some(t => G(t.g).tiers[t.tier].e);
   lead.innerHTML = `<div class="facts"><div><b>${money(total)}</b><span>coût moyen</span></div><div><b>${nf(Math.max(1, r.use.bases + 1 > 1 && r.perTry < 1 ? 1 / r.perTry : 1), 0)}</b><span>bases utilisées en moyenne</span></div><div><b>${minL}</b><span>item level conseillé</span></div></div>${total > 500 ? `<p class="mid">Objet hors de portée pour la plupart des joueurs. ${souple() ? 'Accepte des tiers plus bas ou demande moins d’affixes au choix' : 'Accepte un tier plus bas ou passe en craft souple'} : le coût chute vite.</p>` : ''}${est ? '<p class="dim" id="sens">Le poids d’au moins un affixe visé est estimé, le coût l’est donc aussi.</p>' : ''}`;
   $('steps').innerHTML = r.steps.map((d, i) => stepHtml(d, r.steps[i + 1])).join('');
+  $('desec').innerHTML = desHtml(r, T);
   const mult = r.perTry < 1 ? 1 / r.perTry : 1, shop = Object.entries(r.use.mats).map(([n, q]) => [n, q * mult]).filter(a => a[1] >= .05).sort((a, b) => b[1] * (c.prices[b[0]] || 0) - a[1] * (c.prices[a[0]] || 0)).slice(0, 14);
   $('after').innerHTML = `<h3 style="margin-top:20px">Finitions</h3><ul>${finishing().map(x => `<li>${esc(x)}</li>`).join('')}</ul><details id="shop"><summary>Quantités moyennes à prévoir</summary><ul class="shop">${shop.map(a => LINE(...a)).join('')}</ul><p class="dim">C’est une moyenne, reprises comprises.</p></details>`;
   renderPlan(); renderAdvice(my, c); renderValue(my); extras(my, c, T, est);
@@ -361,6 +389,7 @@ async function extras(my, c, T, est) {
     rows = r.rows;
   } else $('compare').innerHTML = '';
   if (est) { const s = await side2.job({ type: 'sens', cfg: plain }); if (my !== seq) return; const b = $('sens'); if (b && s.ok) b.textContent = `Le poids d’au moins un affixe visé est estimé. S’il est faux de moitié en plus ou en moins, le coût moyen reste entre ${money(s.lo + c.baseCost)} et ${money(s.hi + c.baseCost)}.`; }
+  if (T.some(t => G(t.g).k === 'd')) { const z = await side2.job({ type: 'rare', cfg: plain }); if (my !== seq) return; if (z.ok && $('rare')) $('rare').textContent += ` Si le tien est cinq fois plus rare, le coût moyen passe à ${money(z.x + c.baseCost)}.`; }
   await renderProfit(my); if (my !== seq) return;
   // bases déjà commencées : Magic avec un affixe visé, ou Rare avec cet affixe fracturé et 3 ratés
   const jw = cls.group === 'jewel', states = [], meta = [];
@@ -458,7 +487,7 @@ const METHODS = [
 const INFO = [['Catalysts', 'Qualité qui renforce les valeurs d’un type d’affixe sur Rings, Amulets et Jewels. À appliquer en finition.'], ['Hinekora’s Lock', 'Montre le résultat de la prochaine currency avant de l’utiliser. Très cher, réservé aux objets miroir.']];
 function renderMethods() { $('methods').innerHTML = METHODS.map(([k, n, t]) => `<div class="meth"><label class="check"><input type="checkbox" id="use-${k}" ${st.off.includes(k) ? '' : 'checked'}>${esc(n)}</label><p>${esc(t)}</p></div>`).join('') + INFO.map(([n, t]) => `<div class="meth"><h3>${esc(n)}</h3><p>${esc(t)} <span class="dim">Hors du calcul automatique.</span></p></div>`).join(''); }
 $('methods').addEventListener('change', e => { const k = e.target.id.slice(4); st.off = st.off.filter(x => x !== k); if (!e.target.checked) st.off.push(k); render(); });
-$('hyptext').innerHTML = `<ul><li>Les poids viennent de poe2db. Pour les affixes et types d’armes arrivés en 1.0, le poids n’est pas publié : il est estimé d’après des affixes proches et signalé comme tel.</li><li>Désécration : je suppose que les trois options contiennent un affixe exclusif et deux affixes normaux. Le jeu ne publie pas cette règle.</li><li>Les affixes ratés sont comptés en nombre, pas un par un. En rejouant les recettes sur des objets simulés, l’écart de coût reste sous 20 %.</li><li>Omen of Catalysing Exaltation : je compte des poids multipliés par 5 à 20 % de qualité et 20 Catalysts consommés. C’est un chiffre de la communauté, le jeu ne le publie pas.</li><li>Une currency sans prix sur le marché n’est pas proposée. Tu peux lui en donner un dans la section Prix.</li><li>Les affixes « Recherché » suivent un barème éditorial inspiré de guides, pas une statistique de ventes.</li></ul>`;
+$('hyptext').innerHTML = `<ul><li>Les poids viennent de poe2db. Pour les affixes et types d’armes arrivés en 1.0, le poids n’est pas publié : il est estimé d’après des affixes proches et signalé comme tel.</li><li>Désécration : le jeu ne publie pas la règle. J’utilise un comptage de joueurs sur 563 Rings, d’avant la 1.0 : 1, 2 ou 3 affixes exclusifs dans 85, 14 et 1 % des cas. Quand aucun affixe exclusif n’existe de ce côté (préfixes d’armure, Sceptres, item level sous 65), je suppose 3 options normales.</li><li>Omen of Putrefaction n’est pas calculé.</li><li>Les affixes ratés sont comptés en nombre, pas un par un. En rejouant les recettes sur des objets simulés, l’écart de coût reste sous 20 %.</li><li>Omen of Catalysing Exaltation : je compte des poids multipliés par 5 à 20 % de qualité et 20 Catalysts consommés. C’est un chiffre de la communauté, le jeu ne le publie pas.</li><li>Une currency sans prix sur le marché n’est pas proposée. Tu peux lui en donner un dans la section Prix.</li><li>Les affixes « Recherché » suivent un barème éditorial inspiré de guides, pas une statistique de ventes.</li></ul>`;
 function renderPrices() {
   const w = $('pq').value.toLowerCase(), re = /Orb|Essence|Omen of|Collarbone|Jawbone|Rib$|Cranium|Iron$|Hide$|Gold$|Bloodstone|Bloodvial|Alloy|Catalyst|Etcher|Scrap|Whetstone|Lock$/, extra = ['Omen of Sinistral Coronation', 'Omen of Dextral Coronation'], P = allPrices();
   const l = [...new Set([...Object.keys(idx.prices), ...extra])].filter(n => re.test(n) && n.toLowerCase().includes(w)).sort((a, b) => a.localeCompare(b)); const n = w ? 60 : 24;
