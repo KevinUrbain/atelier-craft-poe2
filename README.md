@@ -1,6 +1,8 @@
 # Atelier de craft PoE2
 Application web statique (aucune dépendance). Lancer : `python3 -m http.server` dans ce dossier, puis ouvrir l'adresse affichée.
 
+Deux versions vivent côte à côte : la version 1 à la racine (figée, aussi dans la branche `version-1`) et la version 2 dans [`v2/`](v2/README.md). Elles partagent seulement `data/`.
+
 - `engine.js` : règles 1.0 et calcul de la recette la moins chère (processus de décision, itération de politiques)
 - `worker.js` : calculs en arrière-plan ; `demand.js` : affixes recherchés, profils, estimation de valeur ; `app.js`, `style.css`, `index.html` : interface
 - `data/` : `index.json` (bases), `prices.json` (prix), un fichier d'affixes par type d'objet

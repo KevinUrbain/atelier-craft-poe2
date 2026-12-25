@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Atelier de craft PoE2, version 2</title>
+<meta name="description" content="Outil de craft pour Path of Exile 2 1.0 : recette étape par étape, craft exact ou souple, budget, risque et rentabilité.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Marcellus&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <h1>Atelier de craft PoE2</h1>
+    <p class="ver">Version 2. <a href="../">Revenir à la version 1</a></p>
+    <div class="finder">
+      <label class="grow">Base de l’objet
+        <input id="q" type="search" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="results" placeholder="Nom de la base, par exemple Sapphire Ring">
+      </label>
+      <label>Type<select id="cls"></select></label>
+      <label class="num">Item level<input id="ilvl" type="number" min="1" max="100" inputmode="numeric"></label>
+      <div id="results" role="listbox" aria-label="Bases trouvées" hidden></div>
+    </div>
+    <nav class="scroll" aria-label="Sections"><a href="#objectif">Objectif</a><a href="#recette">Recette</a><a href="#suivi">Mon objet</a><a href="#mescrafts">Mes crafts</a><a href="#methodes">Méthodes</a><a href="#prix">Prix</a></nav>
+  </div>
+</header>
+<main>
+  <section class="band" id="objectif"><div class="wrap two">
+    <div>
+      <h2>Objet visé</h2>
+      <div id="mode" class="seg" role="group" aria-label="Type de craft"><button type="button" data-m="strict">Craft recherché<small>Affixes exacts</small></button><button type="button" data-m="souple">Craft souple<small>Plusieurs résultats acceptés</small></button></div>
+      <p id="modehelp" class="dim"></p>
+      <div id="presets" class="chips" role="group" aria-label="Versions les plus fortes"></div>
+      <article id="card" class="item"></article>
+      <div id="starts" class="more" aria-live="polite"></div>
+    </div>
+    <div id="recette">
+      <h2>Recette de craft</h2>
+      <div class="finder budget"><label class="grow">Mon budget (facultatif)<input id="budget" type="number" min="0" step="any" inputmode="decimal" placeholder="Par exemple 10"></label><label>Monnaie<select id="unit"><option value="div">Divine</option><option value="ex">Exalted</option><option value="chaos">Chaos</option></select></label></div>
+      <div id="summary" aria-live="polite"></div>
+      <ol id="steps"></ol>
+      <div id="after"></div>
+      <div id="plan" class="more"></div>
+    </div>
+  </div></section>
+  <section class="band alt" id="suivi"><div class="wrap">
+    <h2>Mon objet en jeu</h2>
+    <p class="lead">Indique ce que tu as réellement obtenu. L’atelier donne la prochaine action et une estimation de valeur.</p>
+    <div class="two">
+      <div><article id="mine" class="item"></article>
+        <details id="pastebox"><summary>Coller le texte de l’objet</summary>
+          <p>En jeu, survole l’objet et fais Ctrl+Alt+C (jeu en anglais), puis colle ici.</p>
+          <textarea id="paste" rows="6" aria-label="Texte de l’objet"></textarea><button id="readpaste" type="button">Lire l’objet</button><p id="pastemsg" role="status"></p>
+        </details>
+      </div>
+      <div><div id="advice" aria-live="polite"></div><div id="value" aria-live="polite"></div><div id="finals" class="panel"></div></div>
+    </div>
+  </div></section>
+  <section class="band" id="mescrafts"><div class="wrap">
+    <h2>Mes crafts</h2>
+    <div class="two"><div id="crafts"></div><div id="spent" class="panel"></div></div>
+  </div></section>
+  <section class="band alt" id="methodes"><div class="wrap">
+    <h2>Méthodes de craft en 1.0</h2>
+    <p class="lead">Décoche une méthode que tu ne peux pas ou ne veux pas utiliser : la recette est recalculée.</p>
+    <div id="methods"></div>
+    <details id="hyp"><summary>Hypothèses et limites du calcul</summary><div id="hyptext"></div></details>
+  </div></section>
+  <section class="band" id="prix"><div class="wrap">
+    <h2>Prix utilisés</h2><p class="lead" id="pricelead"></p>
+    <div class="finder"><label class="grow">Chercher une currency<input id="pq" type="search" autocomplete="off"></label><label class="num">Prix d’une base (Exalted)<input id="basecost" type="number" min="0" step="any" inputmode="decimal"></label></div>
+    <div id="prices"></div>
+  </div></section>
+</main>
+<footer class="band"><div class="wrap">Données : <a href="https://poe2db.tw/us/">poe2db.tw</a> (bases, affixes, poids, adaptés sous <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>) et <a href="https://poe.ninja/poe2/economy">poe.ninja</a> (prix). Identifiants des filtres de trade issus de <a href="https://www.npmjs.com/package/exile-mcp">exile-mcp</a> (licence MIT). Outil de fan, sans lien avec Grinding Gear Games.</div></footer>
+<dialog id="picker" aria-labelledby="ptitle"><form method="dialog"><h2 id="ptitle">Choisir un affixe</h2><button value="x" class="ghost">Fermer</button></form>
+  <input id="mq" type="search" autocomplete="off" placeholder="Filtrer, par exemple Cold Resistance" aria-label="Filtrer les affixes"><div id="plist"></div></dialog>
+<script src="engine.js"></script><script src="worker.js"></script><script src="demand.js"></script><script src="app.js"></script>
+</body>
+</html>
