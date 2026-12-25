@@ -44,7 +44,7 @@ $('ilvl').addEventListener('change', e => { st.ilvl = Math.min(100, Math.max(1, 
 $('basecost').addEventListener('change', e => { st.baseEx = Math.max(0, parseFloat(e.target.value) || 0); level(); });
 async function load() {
   cls = idx.classes.find(c => c.id === st.cls) || idx.classes[0]; base = cls.bases.find(b => b.n === st.base) || cls.bases[0]; st.cls = cls.id; st.base = base.n; $('q').value = base.n; const want = cls.id;
-  try { files[want] = files[want] || await fetch('../data/' + want + '.json').then(r => { if (!r.ok) throw 0; return r.json(); }); } catch { $('verdict').innerHTML = '<p class="bad">Les affixes de cette base n’ont pas pu être chargés. Recharge la page.</p>'; return; }
+  try { files[want] = files[want] || await fetch('../data/' + want + '.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(E.tuneWeights); } catch { $('verdict').innerHTML = '<p class="bad">Les affixes de cette base n’ont pas pu être chargés. Recharge la page.</p>'; return; }
   if (cls.id !== want) return; mods = files[want]; groups = E.groupMods(mods); level();
 }
 function level() {
@@ -90,7 +90,7 @@ async function check() {
   const top = kept.filter(x => D.demand(x.g) >= .75 && x.tier < 2).length, clean = !bad.length;
   const V = top === 2 ? ['good', 'Très bonne base'] : top && clean ? ['good', 'Bonne base'] : top ? ['mid', 'Bon affixe, base imparfaite'] : ['mid', 'Base correcte'];
   box.classList.add('busy'); box.innerHTML = `<div class="panel"><p class="verdict ${V[0]}">${V[1]}</p>${list}${low}<p class="dim">Calcul du craft en cours, quelques secondes.</p></div>`;
-  const P = M.plan(kept, groups, profils, st.ilvl, jewel()), state = { r: 1, m: P.list.reduce((m, t, i) => t.role === 'req' ? m | 1 << i : m, 0), p: bad.filter(x => x.g.s === 'p').length, s: bad.filter(x => x.g.s === 's').length, f: 0, d: 0, c: 0 };
+  const P = M.plan(kept, groups, profils, st.ilvl, jewel()), state = { r: 1, m: P.list.reduce((m, t, i) => t.role === 'req' ? m | 1 << i : m, 0), k: P.list.reduce((k, t, i) => bad.some(x => x.g.f === t.g.f && x.g.s === t.g.s) ? k | 1 << i : k, 0), p: bad.filter(x => x.g.s === 'p').length, s: bad.filter(x => x.g.s === 's').length, f: 0, d: 0, c: 0 };
   const c = cfg({ goal: P.goal, targets: P.list.map(t => M.target(t.g, t.tier)) }), a = await job({ type: 'advise', cfg: c, state }); if (my !== seq) return;
   const w = await job({ type: 'starts', cfg: c, states: [state] }); if (my !== seq) return;
   const again = await costs([kept]); if (my !== seq) return; box.classList.remove('busy');

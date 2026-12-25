@@ -74,6 +74,8 @@
     }
     return { score: best, profile: bp, div: .006 * Math.pow(10, .76 * best) };
   }
+  /* Correction du barème par type d'objet, d'après des prix relevés à la main sur le trade (25/12/2026). */
+  const LEVEL = { Boots: .45 };
   const CATALYST = { life: 'Flesh Catalyst', mana: 'Neural Catalyst', defences: 'Carapace Catalyst', physical: "Uul-Netol's Catalyst", fire: "Xoph's Catalyst", cold: "Tul's Catalyst", lightning: "Esh's Catalyst", chaos: "Chayula's Catalyst", attack: 'Reaver Catalyst', caster: 'Sibilant Catalyst', speed: 'Skittering Catalyst', attribute: 'Adaptive Catalyst', minion: 'Necrotic Catalyst' };
-  root.PoeDemand = { demand, presets, appraise, CATALYST };
+  root.PoeDemand = { demand, presets, appraise, LEVEL, CATALYST };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -97,7 +97,7 @@ const files = {};
 async function loadCls() {
   cls = idx.classes.find(c => c.id === st.cls) || idx.classes[0]; base = cls.bases.find(b => b.n === st.base) || cls.bases[0]; $('q').value = base.n; const want = cls.id;
   $('card').classList.add('busy');
-  try { files[want] = files[want] || await fetch('../data/' + want + '.json').then(r => { if (!r.ok) throw 0; return r.json(); }); } catch { $('summary').innerHTML = '<p class="bad">Les affixes de cette base n’ont pas pu être chargés. Recharge la page.</p>'; return; }
+  try { files[want] = files[want] || await fetch('../data/' + want + '.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(E.tuneWeights); } catch { $('summary').innerHTML = '<p class="bad">Les affixes de cette base n’ont pas pu être chargés. Recharge la page.</p>'; return; }
   if (cls.id !== want) return; mods = files[want]; groups = E.groupMods(mods); refreshLevel();
 }
 /* Profils construits autour d'un affixe exclusif Desecrated, ajoutés à la version la plus demandée. */
@@ -244,12 +244,12 @@ function desHtml(r, T, at) {
 async function renderRecipe() {
   const my = ++seq, T = need(); main.clear(); side2.clear(); last = null; renderCrafts();
   const lead = $('summary'); $('recette').classList.add('busy');
-  if (!T.length) { $('recette').classList.remove('busy'); lead.innerHTML = '<p>Ajoute un affixe, ou marque-en un comme obligatoire, pour obtenir une recette.</p>'; $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
+  if (!T.length) { $('recette').classList.remove('busy'); lead.innerHTML = '<p>Ajoute un affixe, ou marque-en un comme obligatoire, pour obtenir une recette.</p>'; $('buy').innerHTML = $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
   const c = cfg(T.map(engineTarget)), r = await job({ type: 'solve', cfg: c }); if (my !== seq) return; $('recette').classList.remove('busy'); if (r.ok) last = { x: r.x, total: r.x + c.baseCost, q: r.q, base: c.baseCost };
-  if (!r.ok) { lead.innerHTML = '<p class="bad verdict">Aucune recette ne permet cet objet.</p><p>Vérifie l’item level, retire un affixe obligatoire ou réactive une méthode plus bas.</p>' + (st.variant ? '<button type="button" data-v="best">Revenir à la méthode la moins chère</button>' : '') + ''; $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
+  if (!r.ok) { lead.innerHTML = '<p class="bad verdict">Aucune recette ne permet cet objet.</p><p>Vérifie l’item level, retire un affixe obligatoire ou réactive une méthode plus bas.</p>' + (st.variant ? '<button type="button" data-v="best">Revenir à la méthode la moins chère</button>' : '') + ''; $('buy').innerHTML = $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
   const total = r.x + c.baseCost, minL = Math.max(...T.map(t => G(t.g).k === 'n' ? G(t.g).tiers[t.tier].l : G(t.g).k === 'e' ? 1 : 65)), est = T.some(t => G(t.g).tiers[t.tier].e);
   lead.innerHTML = `<div class="facts"><div><b>${money(total)}</b><span>coût moyen</span></div><div><b>${nf(Math.max(1, r.use.bases + 1 > 1 && r.perTry < 1 ? 1 / r.perTry : 1), 0)}</b><span>bases utilisées en moyenne</span></div><div><b>${minL}</b><span>item level conseillé</span></div></div>${total > 500 ? `<p class="mid">Objet hors de portée pour la plupart des joueurs. ${souple() ? 'Accepte des tiers plus bas ou demande moins d’affixes au choix' : 'Accepte un tier plus bas ou passe en craft souple'} : le coût chute vite.</p>` : ''}${est ? '<p class="dim" id="sens">Le poids d’au moins un affixe visé est estimé, le coût l’est donc aussi.</p>' : ''}`;
-  const at = planBStep(r); $('steps').innerHTML = r.steps.map((d, i) => stepHtml(d, r.steps[i + 1], i === at)).join('');
+  renderBuy(); const at = planBStep(r); $('steps').innerHTML = r.steps.map((d, i) => stepHtml(d, r.steps[i + 1], i === at)).join('');
   $('desec').innerHTML = desHtml(r, T, at);
   const mult = r.perTry < 1 ? 1 / r.perTry : 1, shop = Object.entries(r.use.mats).map(([n, q]) => [n, q * mult]).filter(a => a[1] >= .05).sort((a, b) => b[1] * (c.prices[b[0]] || 0) - a[1] * (c.prices[a[0]] || 0)).slice(0, 14);
   $('after').innerHTML = `<h3 style="margin-top:20px">Finitions</h3><ul>${finishing().map(x => `<li>${esc(x)}</li>`).join('')}</ul><details id="shop"><summary>Quantités moyennes à prévoir</summary><ul class="shop">${shop.map(a => LINE(...a)).join('')}</ul><p class="dim">C’est une moyenne, reprises comprises.</p></details>`;
@@ -258,18 +258,21 @@ async function renderRecipe() {
 
 /* ---------- objet réel ---------- */
 const side = m => m.g ? G(m.g).s : m.s;
+/* Affixe voulu que ce mod empêche d'obtenir : même famille, mais tier trop bas ou variante différente. */
+const blocks = (m, T, mask) => { const g = m.g && G(m.g); return g ? T.findIndex((t, j) => t.f === g.f && t.s === g.s && !(mask >> j & 1)) : -1; };
 function toState() {
-  const T = need().map(engineTarget), o = { r: st.item.r, m: 0, p: 0, s: 0, f: 0, d: 0, c: 0 };
-  for (const m of st.item.mods) { const g = m.g && G(m.g); let i = -1; if (g) i = T.findIndex((t, j) => t.k === g.k && t.s === g.s && t.f === g.f && t.g === g.g && !(o.m >> j & 1) && (g.k !== 'n' || g.tiers[m.tier].l >= t.minLevel)); if (i >= 0) o.m |= 1 << i; else o[side(m)]++; const code = i >= 0 ? i + 1 : side(m) === 'p' ? E.JP : E.JS; if (m.fr) o.f = code; if (m.de) o.d = code; if (m.cr) o.c = code; }
+  const T = need().map(engineTarget), o = { r: st.item.r, m: 0, k: 0, p: 0, s: 0, f: 0, d: 0, c: 0 };
+  for (const m of st.item.mods) { const g = m.g && G(m.g); let i = -1; if (g) i = T.findIndex((t, j) => t.k === g.k && t.s === g.s && t.f === g.f && t.g === g.g && !(o.m >> j & 1) && (g.k !== 'n' || g.tiers[m.tier].l >= t.minLevel)); const b = i < 0 ? blocks(m, T, 0) : -1; if (i >= 0) o.m |= 1 << i; else o[side(m)]++; if (b >= 0) o.k |= 1 << b; const code = i >= 0 ? i + 1 : b >= 0 ? E.JB + b : side(m) === 'p' ? E.JP : E.JS; if (m.fr) o.f = code; if (m.de) o.d = code; if (m.cr) o.c = code; }
   return o;
 }
 function applyState(n) {
   hist.push(JSON.stringify(st.item)); const T = need(), o = toState(), et = T.map(engineTarget), it = st.item;
   const matchI = m => { const g = m.g && G(m.g); return g ? et.findIndex(t => t.k === g.k && t.s === g.s && t.f === g.f && t.g === g.g && (g.k !== 'n' || g.tiers[m.tier].l >= t.minLevel)) : -1; };
-  let ms = it.mods.filter(m => { const i = matchI(m); return i < 0 || n.m >> i & 1; });
+  const blk = m => matchI(m) < 0 ? blocks(m, et, 0) : -1;
+  let ms = it.mods.filter(m => { const i = matchI(m), b = blk(m); return i >= 0 ? n.m >> i & 1 : b < 0 || n.k >> b & 1; });
   T.forEach((t, i) => { if (n.m >> i & 1 && !(o.m >> i & 1)) ms.push({ g: t.g, tier: t.tier }); });
-  for (const s of ['p', 's']) { let j = ms.filter(m => matchI(m) < 0 && side(m) === s); while (j.length > n[s]) { const x = j.find(m => !m.g && !m.fr) || j.find(m => !m.fr) || j[0]; ms.splice(ms.indexOf(x), 1); j = j.filter(m => m !== x); } for (let k = j.length; k < n[s]; k++) ms.push({ s }); }
-  const flag = (k, code) => { ms.forEach(m => delete m[k]); if (!code) return; const c = ms.filter(m => code >= E.JP ? matchI(m) < 0 && side(m) === (code === E.JP ? 'p' : 's') : matchI(m) === code - 1); if (c.length) c[c.length - 1][k] = 1; };
+  for (const s of ['p', 's']) { let j = ms.filter(m => matchI(m) < 0 && side(m) === s); while (j.length > n[s]) { const x = j.find(m => !m.g && !m.fr) || j.find(m => !m.fr && blk(m) < 0) || j.find(m => !m.fr) || j[0]; ms.splice(ms.indexOf(x), 1); j = j.filter(m => m !== x); } for (let k = j.length; k < n[s]; k++) ms.push({ s }); }
+  const flag = (k, code) => { ms.forEach(m => delete m[k]); if (!code) return; const c = ms.filter(m => code >= E.JB ? blk(m) === code - E.JB : code >= E.JP ? matchI(m) < 0 && side(m) === (code === E.JP ? 'p' : 's') : matchI(m) === code - 1); if (c.length) c[c.length - 1][k] = 1; };
   flag('fr', n.f); flag('de', n.d); flag('cr', n.c); st.item = { r: n.r, mods: ms, ...(st.item.spent ? { spent: st.item.spent } : {}) }; render();
 }
 const STATE = [['Normal', []], ['Fractured', ['fr']], ['Desecrated', ['de']], ['Crafted', ['cr']], ['Fractured et Crafted', ['fr', 'cr']]];
@@ -300,7 +303,9 @@ function outLabel(o, from) {
   if (o.restart && !o.state) return 'Raté, l’objet est perdu pour ce craft'; const n = o.state, a = [];
   if (n.f && !from.f) return n.f < E.JP ? `${tname(n.f - 1)} est verrouillé` : 'Mauvais affixe verrouillé';
   if (o.gain) a.push('Obtenu : ' + names(o.gain).join(' et ')); if (o.lost) a.push('Perdu : ' + names(o.lost).join(' et '));
-  for (const [k, w] of [['p', 'préfixe'], ['s', 'suffixe']]) { const v = n[k] - from[k]; if (v > 0) a.push(v > 1 ? `${v} autres ${w}s` : `Autre ${w}`); if (v < 0) a.push(`Un ${w} raté retiré`); }
+  const freed = (from.k || 0) & ~(n.k || 0), off = { p: 0, s: 0 }; need().forEach((t, i) => { if (freed >> i & 1) off[G(t.g).s]++; });
+  if (freed) a.push(`Retiré : l’affixe qui bloque ${names(freed).join(' et ')}`);
+  for (const [k, w] of [['p', 'préfixe'], ['s', 'suffixe']]) { const v = n[k] - from[k] + off[k]; if (v > 0) a.push(v > 1 ? `${v} autres ${w}s` : `Autre ${w}`); if (v < 0) a.push(`Un ${w} raté retiré`); }
   return a.join(', ') || 'Un raté remplacé par un autre';
 }
 function missing(o) {
@@ -313,8 +318,7 @@ async function renderAdvice(my, c) {
   if (!r.ok) { box.innerHTML = '<div class="panel"><p class="bad">Impossible de calculer une suite pour cet objet.</p></div>'; return; }
   const d = r.d, miss = missing(o);
   if (d.done) { outs = []; box.innerHTML = `<div class="panel"><p class="verdict good">Objectif atteint</p><p>Ton objet a tout ce que tu voulais. Passe aux finitions :</p><ul>${finishing().map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`; return; }
-  const low = st.item.mods.filter(m => m.g && need().some(t => t.g === m.g && m.tier > t.tier)).map(m => short(G(m.g)));
-  const warn = low.length ? `<p class="mid">${esc(low.join(', '))} : le tier est trop bas et bloque la version visée. Il faut d’abord retirer cet affixe.</p>` : '';
+  const warn = o.k ? `<p class="mid">${esc(names(o.k).join(', '))} : l’objet porte déjà une version trop basse ou différente, qui bloque celle que tu vises. Il faut d’abord la retirer, et le calcul en tient compte.</p>` : '';
   const act = d.restart ? d.forced : d; actCost = act ? act.cost : 0; outs = act ? act.outs.filter(x => x.p > .0005).sort((a, b) => !!b.gain - !!a.gain || b.p - a.p) : [];
   { const by = new Map(); for (const x of outs) { const l = outLabel(x, o); if (by.has(l)) by.get(l).p += x.p; else by.set(l, { ...x }); } outs = [...by.values()].slice(0, 9); }
   const s = d.save, early = o.r < 2, lvl = early ? d.restart ? ['mid', 'Repars d’une nouvelle base'] : ['good', 'Continue, l’essai est bon marché'] : d.restart || s < .02 ? ['bad', 'Quasi impossible à sauver'] : s < .1 ? ['bad', 'Très difficile'] : s < .4 ? ['mid', 'Risqué, mais jouable'] : ['good', 'Bien parti'];
@@ -343,8 +347,9 @@ function ideal() {
 /* ---------- valeur : barème, puis correction par les prix vus sur le trade ---------- */
 const median = a => { const b = [...a].sort((x, y) => x - y), n = b.length; return n % 2 ? b[n >> 1] : Math.sqrt(b[n / 2 - 1] * b[n / 2]); };
 const signature = list => JSON.stringify([st.base, st.ilvl >= 75, list.map(t => [t.g, t.tier]).sort()]);
+const level = () => D.LEVEL[cls.label] || 1;   // les prix enregistrés avant cette correction n'ont pas de champ lv
 function calibration() {
-  const l = db.obs.filter(o => o.c === cls.label).map(o => Math.log(o.p / o.raw)), n = l.length; if (!n) return { n, f: 1, span: 2 };
+  const l = db.obs.filter(o => o.c === cls.label && o.raw > 0).map(o => Math.log(o.p / (o.raw * (o.lv ? 1 : level())))), n = l.length; if (!n) return { n, f: 1, span: 2 };
   const m = l.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(l.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, n - 1));
   return { n, f: Math.exp(l.reduce((a, b) => a + b, 0) / (n + 1)), span: n < 3 ? 2 : Math.min(2.5, Math.max(1.3, Math.exp(sd))) };
 }
@@ -353,7 +358,7 @@ async function appraise(list, rare = true) {
   const strong = known.filter((m, i) => D.demand(G(m.g)) >= .55 && items[i].rank <= 2).slice(0, 6);
   let v = D.appraise(items, profils).div, craft = null;
   if (strong.length) { const r = await side2.job({ type: 'cost', cfg: cfg(strong.map(engineTarget), true) }); if (r.ok) { craft = r.x + st.baseEx * ex(); v = craft > v ? Math.pow(v, .6) * Math.pow(craft, .4) : craft * 1.15; } }
-  if (!rare) v = Math.min(v, .5); const raw = Math.max(v, .5 * ex()), cal = calibration(), seen = db.obs.filter(o => o.k === signature(known)).map(o => o.p);
+  if (!rare) v = Math.min(v, .5); const raw = Math.max(v * level(), .5 * ex()), cal = calibration(), seen = db.obs.filter(o => o.k === signature(known)).map(o => o.p);
   return seen.length ? { raw, v: median(seen), span: seen.length > 2 ? 1.2 : 1.35, seen: seen.length, strong, craft, cal } : { raw, v: raw * cal.f, span: cal.span, seen: 0, strong, craft, cal };
 }
 
@@ -381,8 +386,19 @@ async function renderValue(my) {
 }
 document.addEventListener('submit', e => {
   const f = e.target.closest('[data-ask]'); if (!f) return; e.preventDefault(); const p = toDiv(f.querySelector('input').value, f.querySelector('select').value), k = known[f.dataset.ask]; if (!(p > 0) || !k) return;
-  db.obs.push({ c: cls.label, n: base.n, p, raw: k.raw, k: k.k, d: new Date().toISOString().slice(0, 10) }); db.obs = db.obs.slice(-300); saveDb(); render();
+  db.obs.push({ c: cls.label, n: base.n, p, raw: k.raw, lv: 1, k: k.k, d: new Date().toISOString().slice(0, 10) }); db.obs = db.obs.slice(-300); saveDb(); render();
 });
+
+/* ---------- acheter ou crafter ---------- */
+function renderBuy() {
+  const l = ideal(); if (!last || !l.length) { $('buy').innerHTML = ''; return; }
+  known.target = { raw: 0, k: signature(l) };   // raw est complété quand l'estimation est prête
+  const seen = db.obs.filter(o => o.k === known.target.k), p = seen.at(-1)?.p, c = last.total, u = targetUrl(), r = p / c;
+  const V = !p ? null : r < .8 ? ['mid', 'Achète-le plutôt'] : r > 1.25 ? ['good', 'Crafte-le plutôt'] : ['mid', 'Les deux se valent'], win = p ? E.within(last.q, p - last.base) : 0;
+  $('buy').innerHTML = `<div class="panel"><h3>Acheter ou crafter ?</h3>${V ? `<p class="verdict ${V[0]}">${V[1]}</p><p>Prix vu : <b>${money(p)}</b>. Craft : <b>${money(c)}</b> en moyenne${r < .8 ? `, soit ${nf(c / p, c / p < 10 ? 1 : 0)} fois plus cher` : r > 1.25 ? `, soit ${nf(r, r < 10 ? 1 : 0)} fois moins cher` : ''}. Tu dépenserais moins que ce prix dans ${pct(win)} des crafts.</p><button type="button" data-unsee>Effacer ce prix</button>` : '<p>Cherche cet objet sur le trade, puis note le prix le plus bas qui te semble sérieux.</p>'}
+  <p style="margin-top:12px"><a href="${esc(u.href)}" target="_blank" rel="noopener">Voir cet objet sur le trade</a></p>${missTxt(u.miss)}${askPrice('target').replace('Prix vu pour un objet comparable', p ? 'Nouveau prix vu sur le trade' : 'Prix vu sur le trade')}</div>`;
+}
+$('buy').addEventListener('click', e => { if (!e.target.closest('[data-unsee]')) return; const i = db.obs.findLastIndex(o => o.k === known.target?.k); if (i >= 0) { db.obs.splice(i, 1); saveDb(); render(); } });
 
 /* ---------- budget, risque, comparaison, rentabilité ---------- */
 function renderPlan() {
@@ -413,8 +429,9 @@ let rows = [];
 document.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; const x = rows.find(r => r.id === b.dataset.v); st.variant = !x || x.id === 'best' ? null : { id: x.id, off: x.off, effort: x.effort }; render(); $('recette').scrollIntoView(); });
 async function renderProfit(my) {
   const l = ideal(); if (!l.length || !last) return; const a = await appraise(l); if (my !== seq) return; known.target = { raw: a.raw, k: signature(l) };
-  const gain = a.v - last.total, p = E.within(last.q, a.v - last.base), u = targetUrl(), c = db.crafts.find(c => c.id === st.cid); if (c) { Object.assign(c, { sale: a.v, seen: a.seen, cost: last.total, win: p }); saveDb(); renderCrafts(); }
-  $('profit').innerHTML = `<h3>Rentabilité</h3><p>Revente estimée : <b>${money(a.v / a.span)} à ${money(a.v * a.span)}</b>. ${a.seen || a.cal.n >= 3 ? `En moyenne, ce craft ${gain >= 0 ? `rapporte <b class="good">${money(gain)}</b>` : `perd <b class="bad">${money(-gain)}</b>`}, et tu es gagnant ${pct(p)} du temps.` : 'Enregistre un prix vu sur le trade pour savoir si ce craft est rentable.'}</p><p class="dim">${trust(a)}</p><p><a href="${esc(u.href)}" target="_blank" rel="noopener">Voir le prix de cet objet sur le trade</a></p>${missTxt(u.miss)}${askPrice('target')}`;
+  const todo = db.obs.filter(o => !o.raw && o.k === known.target.k); if (todo.length) { todo.forEach(o => o.raw = a.raw); saveDb(); }
+  const gain = a.v - last.total, p = E.within(last.q, a.v - last.base), c = db.crafts.find(c => c.id === st.cid); if (c) { Object.assign(c, { sale: a.v, seen: a.seen, cost: last.total, win: p }); saveDb(); renderCrafts(); }
+  $('profit').innerHTML = `<h3>Rentabilité</h3><p>Revente estimée : <b>${money(a.v / a.span)} à ${money(a.v * a.span)}</b>. ${a.seen || a.cal.n >= 3 ? `En moyenne, ce craft ${gain >= 0 ? `rapporte <b class="good">${money(gain)}</b>` : `perd <b class="bad">${money(-gain)}</b>`}, et tu es gagnant ${pct(p)} du temps.` : 'Note un prix vu sur le trade dans « Acheter ou crafter ? » pour savoir si ce craft est rentable.'}</p><p class="dim">${trust(a)}</p>`;
 }
 
 /* ---------- finitions risquées ---------- */
@@ -493,7 +510,7 @@ const METHODS = [
 const INFO = [['Sanguar Resin, Thread et Oil', 'Améliorent d’un tier un affixe existant : Resin sur les armes et Quivers, Thread sur les armures et ceintures, Oil sur les bijoux. Item level 35 maximum.'], ['Catalysts', 'Qualité qui renforce les valeurs d’un type d’affixe sur Rings, Amulets et Jewels. À appliquer en finition.'], ['Hinekora’s Lock', 'Montre le résultat de la prochaine currency avant de l’utiliser. Très cher, réservé aux objets miroir.']];
 function renderMethods() { $('methods').innerHTML = METHODS.map(([k, n, t]) => `<div class="meth"><label class="check"><input type="checkbox" id="use-${k}" ${st.off.includes(k) ? '' : 'checked'}>${esc(n)}</label><p>${esc(t)}</p></div>`).join('') + INFO.map(([n, t]) => `<div class="meth"><h3>${esc(n)}</h3><p>${esc(t)} <span class="dim">Hors du calcul automatique.</span></p></div>`).join(''); }
 $('methods').addEventListener('change', e => { const k = e.target.id.slice(4); st.off = st.off.filter(x => x !== k); if (!e.target.checked) st.off.push(k); render(); });
-$('hyptext').innerHTML = `<ul><li>Les poids viennent de poe2db. Pour les affixes et types d’armes arrivés en 1.0, le poids n’est pas publié : il est estimé d’après des affixes proches et signalé comme tel.</li><li>Désécration : le jeu ne publie pas la règle. J’utilise un comptage de joueurs sur 563 Rings, d’avant la 1.0 : 1, 2 ou 3 affixes exclusifs dans 85, 14 et 1 % des cas. Quand aucun affixe exclusif n’existe de ce côté (préfixes d’armure, Sceptres, item level sous 65), je suppose 3 options normales.</li><li>Omen of Putrefaction n’est pas calculé.</li><li>Les affixes ratés sont comptés en nombre, pas un par un. En rejouant les recettes sur des objets simulés, l’écart de coût reste sous 20 %.</li><li>Omen of Catalysing Exaltation : je compte des poids multipliés par 5 à 20 % de qualité et 20 Catalysts consommés. C’est un chiffre de la communauté, le jeu ne le publie pas.</li><li>Une currency sans prix sur le marché n’est pas proposée. Tu peux lui en donner un dans la section Prix.</li><li>Les affixes « Recherché » suivent un barème éditorial inspiré de guides, pas une statistique de ventes.</li></ul>`;
+$('hyptext').innerHTML = `<ul><li>Les poids viennent de poe2db. Pour les affixes et types d’armes arrivés en 1.0, le poids n’est pas publié : il est estimé d’après des affixes proches et signalé comme tel. Pour les niveaux de skills des Wands, Staves, Sceptres et Traps, je reprends la baisse par tier mesurée sur d’autres objets : 750, 500, 250 puis 100.</li><li>Désécration : le jeu ne publie pas la règle. J’utilise un comptage de joueurs sur 563 Rings, d’avant la 1.0 : 1, 2 ou 3 affixes exclusifs dans 85, 14 et 1 % des cas. Quand aucun affixe exclusif n’existe de ce côté (préfixes d’armure, Sceptres, item level sous 65), je suppose 3 options normales.</li><li>Omen of Putrefaction n’est pas calculé.</li><li>Les affixes ratés sont comptés en nombre, pas un par un. En rejouant les recettes sur des objets simulés, l’écart de coût reste sous 20 %.</li><li>Omen of Catalysing Exaltation : je compte des poids multipliés par 5 à 20 % de qualité et 20 Catalysts consommés. C’est un chiffre de la communauté, le jeu ne le publie pas.</li><li>Une currency sans prix sur le marché n’est pas proposée. Tu peux lui en donner un dans la section Prix.</li><li>Les affixes « Recherché » suivent un barème éditorial inspiré de guides, pas une statistique de ventes.</li></ul>`;
 function renderPrices() {
   const w = $('pq').value.toLowerCase(), re = /Orb|Essence|Omen of|Collarbone|Jawbone|Rib$|Cranium|Iron$|Hide$|Gold$|Bloodstone|Bloodvial|Alloy|Catalyst|Etcher|Scrap|Whetstone|Lock$/, extra = ['Omen of Sinistral Coronation', 'Omen of Dextral Coronation'], P = allPrices();
   const l = [...new Set([...Object.keys(idx.prices), ...extra])].filter(n => re.test(n) && n.toLowerCase().includes(w)).sort((a, b) => a.localeCompare(b)); const n = w ? 60 : 24;

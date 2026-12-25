@@ -1,6 +1,6 @@
 const fs = require('fs'), path = require('path'); require('../engine.js'); const E = globalThis.PoeEngine;
 const D = path.join(__dirname, '../../data'), idx = { ...JSON.parse(fs.readFileSync(D + '/index.json')), ...JSON.parse(fs.readFileSync(D + '/prices.json')) };
-const load = c => JSON.parse(fs.readFileSync(`${D}/${c}.json`));
+const load = c => E.tuneWeights(JSON.parse(fs.readFileSync(`${D}/${c}.json`)));
 function target(gs, side, re, tier, kind) { const g = gs.find(g => g.s === side && re.test(g.g) && (!kind || g.k === kind)); if (!g) throw Error('no ' + re); const t = g.tiers[Math.min(tier - 1, g.tiers.length - 1)]; return { ...g, tiers: 0, minLevel: t.l, low: E.nums(t.t)[0], t: t.t }; }
 function run(cls, group, list, extra = {}) {
   const mods = load(cls), gs = E.groupMods(mods), targets = list.map(l => target(gs, ...l)), t0 = Date.now();
