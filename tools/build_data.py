@@ -1,7 +1,7 @@
-"""Construit app/data/*.json à partir des pages poe2db (raw) et des prix poe.ninja."""
+"""Construit app/data/*.json à partir des pages poe2db (raw). Prix : voir update_prices.py."""
 import sys,os,re,json,html,glob,collections,statistics,datetime
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-RAW=sys.argv[1]; NINJA=sys.argv[2]; OUT=sys.argv[3]
+RAW=sys.argv[1]; OUT=sys.argv[2]
 def page(p): return open(f'{RAW}/{p}.html',encoding='utf8',errors='ignore').read()
 def modsview(p):
     s=page(p); i=s.find('new ModsView(')
@@ -88,13 +88,5 @@ for p,label,group,attr in CLASSES:
     est=sum(1 for m in mods if m['k']=='n' and m.get('e')); n=sum(1 for m in mods if m['k']=='n')
     index.append(dict(id=p,label=label,group=group,**({'attr':attr} if attr else {}),est=round(est/n,2),bases=bs))
     print(p,len(mods),'bases',len(bs),'est',est,'/',n)
-prices={}; 
-for f in glob.glob(f'{NINJA}/*.json'):
-    d=json.load(open(f))
-    if 'core' not in d: continue
-    nm={i['id']:i['name'] for i in d.get('items',[])+d['core']['items']}
-    for l in d['lines']:
-        if l['id'] in nm: prices[nm[l['id']]]=l['primaryValue']
-rates=json.load(open(f'{NINJA}/Currency.json'))['core']['rates']
-json.dump(dict(date=datetime.date.today().isoformat(),league='Conquerors of Wraeclast',rates=rates,prices=prices,classes=index),open(f'{OUT}/index.json','w',encoding='utf8'),ensure_ascii=False,separators=(',',':'))
-print(stats,len(prices),sum(len(i['bases']) for i in index))
+json.dump(dict(classes=index),open(f'{OUT}/index.json','w',encoding='utf8'),ensure_ascii=False,separators=(',',':'))
+print(stats,sum(len(i['bases']) for i in index))

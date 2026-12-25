@@ -275,10 +275,10 @@ $('ilvl').addEventListener('change', e => { st.ilvl = Math.min(100, Math.max(1, 
 function render() { renderCard(); renderMine(); save(); clearTimeout(timer); $('recette').classList.add('busy'); seq++; timer = setTimeout(renderRecipe, 120); }
 async function start(d) {
   try { const s = d?.st || JSON.parse(localStorage.getItem(KEY) || 'null'); if (s?.cls) st = { ...st, ...s }; } catch { }
-  try { idx = await fetch('data/index.json').then(r => r.json()); } catch { $('summary').innerHTML = '<p class="bad">Les données n’ont pas pu être chargées. Recharge la page.</p>'; return; }
+  try { const load = f => fetch('data/' + f, { cache: 'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); }); const [a, b] = await Promise.all([load('index.json'), load('prices.json')]); idx = { ...a, ...b }; } catch { $('summary').innerHTML = '<p class="bad">Les données n’ont pas pu être chargées. Recharge la page.</p>'; return; }
   $('cls').innerHTML = '<option value="">Tous</option>' + [...new Set(idx.classes.map(clsName))].map(n => `<option>${esc(n)}</option>`).join('');
   $('ilvl').value = st.ilvl; $('basecost').value = st.baseEx; const dd = idx.date.split('-').reverse().join('/');
-  $('pricelead').textContent = `Prix en Exalted Orbs, relevés le ${dd} sur la ligue ${idx.league} (1 Divine Orb = ${nf(idx.rates.exalted, 0)} Exalted Orbs = ${nf(idx.rates.chaos, 1)} Chaos Orbs). Ils ne se mettent pas à jour seuls : corrige ceux qui ont bougé.`;
+  $('pricelead').textContent = `Prix en Exalted Orbs, relevés le ${dd} sur la ligue ${idx.league} (1 Divine Orb = ${nf(idx.rates.exalted, 0)} Exalted Orbs = ${nf(idx.rates.chaos, 1)} Chaos Orbs). Ils sont actualisés une fois par jour : corrige ceux qui ont bougé depuis.`;
   renderMethods(); renderPrices(); loadCls();
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ st })); hot?.ready ? hot.ready(start) : start(hot?.data);

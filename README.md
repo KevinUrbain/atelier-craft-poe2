@@ -3,8 +3,9 @@ Application web statique (aucune dépendance). Lancer : `python3 -m http.server`
 
 - `engine.js` : règles 1.0 et calcul de la recette la moins chère (processus de décision, itération de politiques)
 - `worker.js` : calculs en arrière-plan ; `demand.js` : affixes recherchés, profils, estimation de valeur ; `app.js`, `style.css`, `index.html` : interface
-- `data/` : `index.json` (bases, prix), un fichier d'affixes par type d'objet
-- `tools/build_data.py RAW NINJA data` : reconstruit `data/` depuis les pages poe2db et les JSON poe.ninja téléchargés
+- `data/` : `index.json` (bases), `prices.json` (prix), un fichier d'affixes par type d'objet
+- `tools/build_data.py RAW data` : reconstruit `data/` (sauf les prix) depuis les pages poe2db téléchargées
+- `tools/update_prices.py` : récupère les prix du jour ; lancé chaque jour par `.github/workflows/prices.yml`
 - `tools/test_engine.js`, `tools/simulate.js 1..4` : essais du moteur et vérification par simulation
 
 Hypothèses : poids poe2db (estimés quand non publiés, champ `e`) ; désécration = 1 option exclusive + 2 normales ; un seul affixe crafted et un seul Desecrated par objet ; currency sans prix = non proposée.
