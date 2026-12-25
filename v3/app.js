@@ -11,7 +11,7 @@ const KEY = 'atelier-poe2-v3', KEYDB = 'atelier-poe2-v3-crafts';
 const stored = k => JSON.parse(localStorage.getItem(k) || localStorage.getItem(k.replace('v3', 'v2')) || 'null');
 const PERSO = ['off', 'prices', 'baseEx', 'cid'];
 const snapshot = () => { const o = structuredClone(st); PERSO.forEach(k => delete o[k]); return o; };
-const saveDb = () => { try { localStorage.setItem(KEYDB, JSON.stringify(db)); } catch { } };
+const saveDb = () => PoeMemory.put(KEYDB, db);
 const save = () => { const c = db.crafts.find(c => c.id === st.cid); if (c) { c.st = snapshot(); saveDb(); } try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { } };
 const blank = keep => ({ r: 0, mods: [], ...(keep && st.item.spent ? { spent: st.item.spent } : {}) });
 const fresh = () => { st.item = blank(); hist = []; st.cid = null; st.variant = null; };
@@ -91,7 +91,7 @@ $('q').addEventListener('keydown', e => {
 $('results').addEventListener('click', e => { const b = e.target.closest('button'); if (b) choose(...found[b.dataset.i]); });
 document.addEventListener('click', e => { if (!e.target.closest('.finder')) closeR(); });
 $('cls').addEventListener('change', () => { $('q').value = ''; $('q').focus(); search(); });
-function choose(c, b) { closeR(); $('q').blur(); st.cls = c.id; st.base = b.n; st.preset = null; st.targets = []; st.alt = {}; fresh(); loadCls(); }
+function choose(c, b) { closeR(); $('q').blur(); used = true; rid = null; st.cls = c.id; st.base = b.n; st.preset = null; st.targets = []; st.alt = {}; fresh(); loadCls(); }
 
 const files = {};
 async function loadCls() {
@@ -245,7 +245,7 @@ async function renderRecipe() {
   const my = ++seq, T = need(); main.clear(); side2.clear(); last = null; renderCrafts();
   const lead = $('summary'); $('recette').classList.add('busy');
   if (!T.length) { $('recette').classList.remove('busy'); lead.innerHTML = '<p>Ajoute un affixe, ou marque-en un comme obligatoire, pour obtenir une recette.</p>'; $('buy').innerHTML = $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
-  const c = cfg(T.map(engineTarget)), r = await job({ type: 'solve', cfg: c }); if (my !== seq) return; $('recette').classList.remove('busy'); if (r.ok) last = { x: r.x, total: r.x + c.baseCost, q: r.q, base: c.baseCost };
+  const c = cfg(T.map(engineTarget)), r = await job({ type: 'solve', cfg: c }); if (my !== seq) return; $('recette').classList.remove('busy'); if (r.ok) { last = { x: r.x, total: r.x + c.baseCost, q: r.q, base: c.baseCost }; remember(); }
   if (!r.ok) { lead.innerHTML = '<p class="bad verdict">Aucune recette ne permet cet objet.</p><p>Vérifie l’item level, retire un affixe obligatoire ou réactive une méthode plus bas.</p>' + (st.variant ? '<button type="button" data-v="best">Revenir à la méthode la moins chère</button>' : '') + ''; $('buy').innerHTML = $('steps').innerHTML = $('desec').innerHTML = $('after').innerHTML = $('advice').innerHTML = $('plan').innerHTML = $('starts').innerHTML = $('finals').innerHTML = ''; renderValue(my); return; }
   const total = r.x + c.baseCost, minL = Math.max(...T.map(t => G(t.g).k === 'n' ? G(t.g).tiers[t.tier].l : G(t.g).k === 'e' ? 1 : 65)), est = T.some(t => G(t.g).tiers[t.tier].e);
   lead.innerHTML = `<div class="facts"><div><b>${money(total)}</b><span>coût moyen</span></div><div><b>${nf(Math.max(1, r.use.bases + 1 > 1 && r.perTry < 1 ? 1 / r.perTry : 1), 0)}</b><span>bases utilisées en moyenne</span></div><div><b>${minL}</b><span>item level conseillé</span></div></div>${total > 500 ? `<p class="mid">Objet hors de portée pour la plupart des joueurs. ${souple() ? 'Accepte des tiers plus bas ou demande moins d’affixes au choix' : 'Accepte un tier plus bas ou passe en craft souple'} : le coût chute vite.</p>` : ''}${est ? '<p class="dim" id="sens">Le poids d’au moins un affixe visé est estimé, le coût l’est donc aussi.</p>' : ''}`;
@@ -456,20 +456,72 @@ $('finals').addEventListener('change', e => { const k = e.target.id === 'g-up' ?
 function renderCrafts() {
   const s = st.item.spent, l = [...db.crafts].sort((a, b) => (b.seen ? b.sale - b.cost : -Infinity) - (a.seen ? a.sale - a.cost : -Infinity) || b.ts - a.ts);
   $('spent').innerHTML = `<h3>Dépenses de ce craft</h3><p class="big">${money(spent() || 0)}</p><p>${s ? `${s.n} action${s.n > 1 ? 's' : ''} notée${s.n > 1 ? 's' : ''}.${last ? ` Coût moyen prévu : ${money(last.total)}. ${pct(E.within(last.q, spent() - last.base))} des essais auraient déjà réussi à ce prix.` : ''}` : 'Clique sur ce que tu obtiens dans « Prochaine action » : chaque dépense s’ajoute ici.'}</p><form class="price" id="addspent"><label class="grow">Ajouter une dépense<input type="number" step="any" inputmode="decimal" required></label><label>Monnaie<select><option value="div">Divine</option><option value="ex">Exalted</option><option value="chaos">Chaos</option></select></label><button>Ajouter</button></form>`;
-  $('crafts').innerHTML = `<div class="outs"><button type="button" class="main" data-c="save">${st.cid ? 'Enregistrer une copie' : 'Enregistrer ce craft'}</button><button type="button" data-c="share">Partager ce craft</button></div><p role="status">${shareNote}</p>${l.length ? `<ul class="saved">${l.map(c => `<li class="${c.id === st.cid ? 'on' : ''}"><div><b>${esc(c.name)}</b><small>${esc(c.info)}</small><small>${c.st.item?.spent ? `Dépensé ${money(c.st.item.spent.v)}. ` : ''}${c.cost ? `Coût moyen ${money(c.cost)}. ` : ''}${c.seen ? `${c.sale >= c.cost ? 'Gain' : 'Perte'} moyen${c.sale >= c.cost ? '' : 'ne'} ${money(Math.abs(c.sale - c.cost))}.` : 'Rentabilité inconnue sans prix relevé.'}</small></div><button type="button" data-open="${c.id}" ${c.id === st.cid ? 'disabled' : ''}>${c.id === st.cid ? 'Ouvert' : 'Ouvrir'}</button><button type="button" class="ghost" data-rm="${c.id}">Supprimer</button></li>`).join('')}</ul><p class="dim">Les plus rentables d’abord. Ces crafts restent dans ce navigateur : utilise le partage pour passer du PC au téléphone.</p>` : '<p class="dim">Aucun craft enregistré. Un craft enregistré garde son objectif, ton objet et tes dépenses.</p>'}`;
+  $('crafts').innerHTML = `<div class="outs"><button type="button" class="main" data-c="save">${st.cid ? 'Enregistrer une copie' : 'Enregistrer ce craft'}</button><button type="button" data-c="share">Partager ce craft</button></div><p role="status">${shareNote}</p>${l.length ? `<ul class="saved">${l.map(c => `<li class="${c.id === st.cid ? 'on' : ''}"><div><b>${esc(c.name)}</b><small>${esc(c.info)}</small><small>${c.st.item?.spent ? `Dépensé ${money(c.st.item.spent.v)}. ` : ''}${c.cost ? `Coût moyen ${money(c.cost)}. ` : ''}${c.seen ? `${c.sale >= c.cost ? 'Gain' : 'Perte'} moyen${c.sale >= c.cost ? '' : 'ne'} ${money(Math.abs(c.sale - c.cost))}.` : 'Rentabilité inconnue sans prix relevé.'}</small></div><button type="button" data-open="${c.id}" ${c.id === st.cid ? 'disabled' : ''}>${c.id === st.cid ? 'Ouvert' : 'Ouvrir'}</button><button type="button" class="ghost" data-rm="${c.id}">Supprimer</button></li>`).join('')}</ul><p class="dim">Les plus rentables d’abord. Ces crafts restent dans ce navigateur : utilise le partage ou une sauvegarde pour passer du PC au téléphone.</p>` : '<p class="dim">Aucun craft enregistré. Un craft enregistré garde son objectif, ton objet et tes dépenses.</p>'}`;
 }
 document.addEventListener('submit', e => { if (e.target.id !== 'addspent') return; e.preventDefault(); const v = toDiv(e.target.querySelector('input').value, e.target.querySelector('select').value); if (!v) return; touch(() => st.item.spent = { v: Math.max(0, spent() + v), n: (st.item.spent?.n || 0) + 1 }); });
 $('crafts').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.c === 'save') { const id = Date.now().toString(36); st.cid = id; db.crafts.push({ id, ts: Date.now(), name: `${base.n} · ${souple() ? 'souple' : 'recherché'}`, info: ideal().map(t => `${short(G(t.g))} T${t.tier + 1}`).join(', '), st: snapshot(), ...(last ? { cost: last.total } : {}) }); saveDb(); render(); }
-  if (d.open) { const c = db.crafts.find(c => c.id === d.open); if (!c) return; save(); st = { ...st, alt: {}, ...clean(c.st), cid: c.id }; hist = []; $('ilvl').value = st.ilvl; $('budget').value = st.budget ?? ''; $('unit').value = st.unit; await loadCls(); $('objectif').scrollIntoView(); }
+  if (d.c === 'save') { const id = Date.now().toString(36); st.cid = id; db.crafts.push({ id, ts: Date.now(), name: `${base.n} · ${souple() ? 'souple' : 'recherché'}`, info: ideal().map(t => `${short(G(t.g))} T${t.tier + 1}`).join(', '), st: snapshot(), ...(last ? { cost: last.total } : {}) }); const ok = saveDb(); if (rid) { PoeMemory.forget('craft', rid); rid = null; } shareNote = ok ? 'Craft enregistré dans ce navigateur.' : 'Ce navigateur refuse l’enregistrement (navigation privée ou espace plein). Utilise le partage pour garder ce craft.'; render(); setTimeout(() => shareNote = '', 3000); }
+  if (d.open) { const c = db.crafts.find(c => c.id === d.open); if (!c) return; save(); rid = null; await open(c.st, c.id); }
   if (d.rm) { if (b.dataset.sure) { db.crafts = db.crafts.filter(c => c.id !== d.rm); if (st.cid === d.rm) st.cid = null; saveDb(); renderCrafts(); save(); } else { b.dataset.sure = 1; b.textContent = 'Confirmer la suppression'; } }
   if (d.c === 'share') {
-    const o = snapshot(); delete o.alt; delete o.variant; delete o.budget; if (o.item) delete o.item.spent; const url = location.href.split('#')[0] + '#c=' + btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const url = shareUrl();
     let ok = false; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) { await navigator.share({ title: `Craft ${base.n}`, url }); return; } await navigator.clipboard.writeText(url); ok = true; } catch (x) { if (x?.name === 'AbortError') return; }
     shareNote = ok ? 'Lien copié. Il contient l’objectif et ton objet, sans tes dépenses.' : `<label>Copie ce lien<input readonly value="${esc(url)}"></label>`; renderCrafts(); shareNote = '';
   }
 });
+/* ---------- recherches récentes : chaque objectif calculé est gardé, sauf s'il fait déjà partie d'un craft enregistré ---------- */
+let used = false, rid = null;   // used : l'utilisateur a agi, l'objet affiché à l'ouverture n'est pas une recherche
+for (const t of ['change', 'click']) for (const id of ['objectif', 'suivi', 'results']) $(id).addEventListener(t, () => used = true, true);
+function remember() {
+  if (used && !st.cid) { const o = snapshot(); delete o.alt; rid = PoeMemory.remember('craft', rid, { key: signature(need()) + st.mode, name: `${base.n} · ${souple() ? 'souple' : 'recherché'}`, info: ideal().map(t => `${short(G(t.g))} T${t.tier + 1}`).join(', '), cost: last.total, st: o }); }
+  renderRecents();
+}
+function renderRecents() {
+  const l = PoeMemory.list('craft');
+  $('recents').innerHTML = `<h3>Recherches récentes</h3>${l.length ? `<ul class="saved">${l.map(x => `<li><div><b>${esc(x.name)}</b><small>${esc(x.info)}</small><small>Coût moyen ${money(+x.cost)}, ${PoeMemory.ago(x.ts)}${x.st?.item?.mods?.length ? ', objet en cours' : ''}</small></div><button type="button" data-ro="${esc(x.id)}">Ouvrir</button><button type="button" class="ghost" data-rf="${esc(x.id)}">Supprimer</button></li>`).join('')}</ul><button type="button" data-rc>Effacer les recherches</button><p class="dim" style="margin-top:10px">Tes 15 dernières recherches sont gardées toutes seules. Enregistre un craft pour ne pas le perdre.</p>` : '<p class="dim">Tes 15 dernières recherches apparaîtront ici toutes seules.</p>'}`;
+}
+$('recents').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.ro) { const x = PoeMemory.list('craft').find(x => x.id === d.ro); if (!x) return; save(); used = true; rid = x.id; await open(x.st, null); }
+  if (d.rf) { PoeMemory.forget('craft', d.rf); if (rid === d.rf) rid = null; renderRecents(); }
+  if ('rc' in d) { PoeMemory.clear('craft'); rid = null; renderRecents(); }
+});
+/* Remplace le craft affiché par un craft gardé. */
+async function open(s, cid) { st = { ...st, alt: {}, ...clean(s), cid }; hist = []; $('ilvl').value = st.ilvl; $('budget').value = st.budget ?? ''; $('unit').value = st.unit; await loadCls(); $('objectif').scrollIntoView(); }
+
+/* ---------- sauvegarde dans un fichier ---------- */
+const APP = 'atelier-poe2';
+$('backup').addEventListener('click', () => {
+  save(); PoeMemory.download(`atelier-poe2-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: APP, version: PoeFeedback.VERSION, date: new Date().toISOString(), crafts: db.crafts, obs: db.obs, recents: PoeMemory.list('craft'), bases: PoeMemory.list('bases'), off: st.off, prices: st.prices, baseEx: st.baseEx }));
+  $('backupmsg').textContent = 'Sauvegarde téléchargée. Garde ce fichier en lieu sûr.';
+});
+$('restore').addEventListener('click', () => $('restorefile').click());
+/* Le fichier vient de l'extérieur : chaque champ est vérifié avant d'être ajouté. */
+$('restorefile').addEventListener('change', async e => {
+  const f = e.target.files[0], say = t => $('backupmsg').textContent = t; e.target.value = ''; if (!f) return; let o;
+  try { if (f.size > 5e6) throw 0; o = JSON.parse(await f.text()); if (o?.app !== APP) throw 0; } catch { return say('Ce fichier n’est pas une sauvegarde de l’atelier.'); }
+  const arr = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [], txt = (v, n = 300) => typeof v === 'string' ? v.slice(0, n) : '', num = v => Number.isFinite(+v) && +v > 0 ? +v : 0, id = v => /^\w{1,30}$/.test(v) ? v : Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const crafts = arr(o.crafts).slice(0, 300).filter(c => c.st?.cls).map(c => ({ id: id(c.id), ts: num(c.ts), name: txt(c.name), info: txt(c.info), st: clean(c.st), ...(num(c.cost) ? { cost: num(c.cost) } : {}), ...(num(c.sale) ? { sale: num(c.sale), seen: num(c.seen) } : {}) }));
+  const obs = arr(o.obs).slice(-300).filter(x => num(x.p) && txt(x.k)).map(x => ({ c: txt(x.c), n: txt(x.n), p: num(x.p), raw: num(x.raw), ...(x.lv ? { lv: 1 } : {}), k: txt(x.k, 2000), d: txt(x.d, 10) }));
+  const own = new Set(db.crafts.map(c => c.id)), more = crafts.filter(c => !own.has(c.id)), same = x => JSON.stringify([x.k, x.p, x.d]), had = new Set(db.obs.map(same)), seen = obs.filter(x => !had.has(same(x)));
+  db.crafts.push(...more); db.obs = [...db.obs, ...seen].slice(-300);
+  const rec = (kind, l, fix) => { const old = PoeMemory.list(kind), k = new Set(old.map(x => x.key)), add = arr(l).slice(0, 100).filter(x => x.st?.cls && txt(x.key, 4000) && !k.has(x.key)).map(x => ({ id: id(x.id), key: x.key, ts: num(x.ts), name: txt(x.name), info: txt(x.info), ...fix(x), ...(x.pin ? { pin: 1 } : {}) })); PoeMemory.write(kind, [...old, ...add]); return add.length; };
+  const nr = rec('craft', o.recents, x => ({ cost: num(x.cost), st: clean(x.st) })), nb = rec('bases', o.bases, x => ({ verdict: txt(x.verdict), tone: txt(x.tone, 10), st: x.st }));   // la page Bases chères revérifie st à l'ouverture
+  // réglages : ceux d'ici restent prioritaires
+  for (const [k, v] of Object.entries(o.prices && typeof o.prices === 'object' ? o.prices : {})) if (!(k in st.prices) && typeof v === 'number' && v >= 0) st.prices[k.slice(0, 80)] = v;
+  const ok = saveDb(), n = (v, a, b) => `${v} ${v > 1 ? b : a}`; if (!st.off.length) st.off = arr2(o.off); renderMethods(); renderPrices(); render(); renderRecents();
+  say(ok ? `Sauvegarde restaurée : ${n(more.length, 'craft', 'crafts')}, ${n(nr, 'recherche', 'recherches')}, ${n(nb, 'base testée', 'bases testées')} et ${n(seen.length, 'prix vu', 'prix vus')} en plus.` : 'Ce navigateur refuse l’enregistrement (navigation privée ou espace plein).');
+});
+const arr2 = v => (Array.isArray(v) ? v : []).filter(k => METHODS.some(m => m[0] === k));
+
+/* Contexte joint à un retour : l'objet visé, l'objet en main et un lien qui rouvre le tout. */
+const shareUrl = () => { const o = snapshot(); delete o.alt; delete o.variant; delete o.budget; if (o.item) delete o.item.spent; return location.href.split('#')[0] + '#c=' + btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+PoeFeedback.context = () => {
+  if (!base) return { text: 'Page : Craft' }; const line = t => t.g && G(t.g) ? `${G(t.g).tiers[t.tier].t} (T${t.tier + 1})` : 'non précisé';
+  return { text: `Page : Craft\nBase : ${base.n}, item level ${st.ilvl}, craft ${souple() ? 'souple' : 'recherché'}\nVisé : ${need().map(line).join(' ; ') || 'rien'}${st.item.mods.length ? `\nObjet : ${st.item.mods.map(line).join(' ; ')}` : ''}${last ? `\nCoût moyen affiché : ${money(last.total)}` : ''}\nPrix du ${idx.date}`, link: shareUrl() };
+};
+
 /* Un lien partagé vient de l'extérieur : on ne garde que les champs attendus, avec le bon type. */
 function clean(s) {
   const int = (v, a, b, d) => Number.isFinite(+v) ? Math.min(b, Math.max(a, Math.round(+v))) : d, str = v => typeof v === 'string' ? v.slice(0, 200) : '';
@@ -484,7 +536,7 @@ function clean(s) {
 }
 function readShare() {
   const m = location.hash.match(/^#c=([\w-]+)$/); if (!m) return;
-  try { const o = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); st = { ...st, ...clean(o), cid: null }; } catch { }
+  try { const o = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); st = { ...st, ...clean(o), cid: null }; used = true; rid = null; } catch { }
   history.replaceState(null, '', location.pathname + location.search);
 }
 window.addEventListener('hashchange', () => { if (/^#c=/.test(location.hash)) { readShare(); $('ilvl').value = st.ilvl; loadCls(); } });
@@ -529,7 +581,7 @@ async function start(d) {
   $('cls').innerHTML = '<option value="">Tous</option>' + [...new Set(idx.classes.map(clsName))].map(n => `<option>${esc(n)}</option>`).join('');
   $('ilvl').value = st.ilvl; $('basecost').value = st.baseEx; const dd = idx.date.split('-').reverse().join('/');
   $('pricelead').textContent = `Prix en Exalted Orbs, relevés le ${dd} sur la ligue ${idx.league} (1 Divine Orb = ${nf(idx.rates.exalted, 0)} Exalted Orbs = ${nf(idx.rates.chaos, 1)} Chaos Orbs). Ils sont actualisés une fois par jour : corrige ceux qui ont bougé depuis.`;
-  $('budget').value = st.budget ?? ''; $('unit').value = st.unit; renderMethods(); renderPrices(); loadCls();
+  $('budget').value = st.budget ?? ''; $('unit').value = st.unit; renderMethods(); renderPrices(); renderRecents(); loadCls();
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ st })); hot?.ready ? hot.ready(start) : start(hot?.data);
 }

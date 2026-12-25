@@ -1,0 +1,106 @@
+# Suivi du projet
+
+Ce document liste ce que fait l'application et chaque mise à jour. Il est complété à chaque publication.
+
+- Application : [version 3](https://kevinurbain.github.io/atelier-craft-poe2/v3/) (en cours), [version 2](https://kevinurbain.github.io/atelier-craft-poe2/v2/) et [version 1](https://kevinurbain.github.io/atelier-craft-poe2/) (figées)
+- Version actuelle : **3.4**
+- Retours des utilisateurs : [retours/retours.txt](retours/retours.txt)
+- Détails techniques : [README](README.md), [v3/README](v3/README.md)
+
+## Règle de numérotation
+
+- **Majeur** (3.0, 4.0) : nouvelle version dans son propre dossier. L'ancienne reste en ligne, sans changement.
+- **Mineur** (3.1, 3.2) : fonctionnalité, correction ou texte modifié dans la version en cours.
+
+À chaque publication : ajouter une entrée dans l'historique, mettre à jour la liste des fonctionnalités, et changer `VERSION` dans `v3/feedback.js`.
+
+## Fonctionnalités actuelles (version 3)
+
+### Onglet Craft
+| Fonctionnalité | Depuis |
+|---|---|
+| Recherche d'une base par nom, type et item level | 1.0 |
+| Versions fortes proposées pour chaque base, selon les affixes recherchés | 1.0 |
+| Choix des affixes et des tiers visés, dans des menus déroulants | 1.0, menus en 3.0 |
+| Recette étape par étape, avec chances, coût et marche à suivre en cas d'échec | 1.0 |
+| « Mon objet » : saisie des affixes obtenus, prochaine action conseillée, alerte quand l'objet est presque impossible à sauver | 1.0 |
+| Lecture d'un objet copié depuis le jeu | 1.0 |
+| Valeur estimée de l'objet | 1.0 |
+| Choix des méthodes de craft autorisées et prix modifiables | 1.0 |
+| Prix des currencies actualisés chaque jour depuis poe.ninja | 1.1 |
+| Craft recherché (affixes exacts) ou craft souple (plusieurs résultats acceptés) | 2.0 |
+| Budget, risque et chances de réussite | 2.0 |
+| Comparaison des méthodes : la moins chère, le moins de bases, la plus simple | 2.0 |
+| Rentabilité et prix maximal d'une base déjà commencée | 2.0 |
+| Finitions risquées : Vaal Orb et Omen of Sanctification | 2.0 |
+| Crafts enregistrés, suivi des dépenses, partage par lien | 2.0 |
+| Désécration expliquée comme étape ou comme plan B | 2.1, réécrite en 3.1 |
+| « Acheter ou crafter ? » d'après un prix vu sur le trade | 3.3 |
+| Recherches récentes gardées automatiquement | 3.4 |
+| Sauvegarde et restauration dans un fichier | 3.4 |
+
+### Onglet Bases chères
+| Fonctionnalité | Depuis |
+|---|---|
+| Meilleures bases Magic par type, avec le coût pour les refaire | 2.2 |
+| Test d'une base trouvée : qualité, chances, prix maximal à payer | 2.2 |
+| Bases testées gardées dans le navigateur | 3.4 |
+
+### Partout
+| Fonctionnalité | Depuis |
+|---|---|
+| Liens vers le trade officiel, déjà remplis | 2.0 |
+| Code couleur par type de stat, préfixes et suffixes | 3.0 |
+| Formulaire « Signaler un problème » | 3.4 |
+
+## Historique des mises à jour
+
+### 3.4 · 25/12/2026 · mineur
+- Ajout : les 15 dernières recherches et les 15 dernières bases testées sont gardées dans le navigateur, sans compte ni base de données.
+- Ajout : une base testée peut être gardée sans limite de temps.
+- Ajout : sauvegarde de toutes les données dans un fichier, et restauration sur un autre appareil.
+- Ajout : formulaire de retour (bug, incohérence, idée), recopié automatiquement dans `retours/retours.txt`.
+- Ajout : ce document de suivi.
+
+### 3.3 · 25/12/2026 · mineur
+- Ajout : bloc « Acheter ou crafter ? » avec le prix vu sur le trade.
+- Correction : coût des Body Armours « Toutes défenses », qui était 3 à 9 fois trop bas.
+- Correction : conseil en boucle quand un tier trop bas bloquait l'affixe voulu.
+- Correction : meilleurs tiers de skills plus rares sur Wands, Staves, Sceptres et Traps (estimation).
+- Correction : revente estimée des Boots abaissée, d'après un prix relevé.
+- Contrôle : 113 crafts tirés au hasard sur 114 sont à moins de 20 % du coût simulé.
+
+### 3.2 · 25/12/2026 · mineur
+- Correction : item level maximum de 64 pour Crimson Iron, Scarlet Hide et Vermilion Gold.
+- Correction : item level minimum de 65 pour les Bloodvials.
+
+### 3.1 · 25/12/2026 · mineur
+- Changement : la désécration est présentée comme un plan B, avec le moment, la méthode et les résultats possibles.
+
+### 3.0 · 25/12/2026 · majeur
+- Changement : nouveau design coloré.
+- Changement : affixes, tiers et rôles choisis dans des menus déroulants.
+
+### 2.2 · 25/12/2026 · mineur
+- Ajout : onglet « Bases chères ».
+
+### 2.1 · 25/12/2026 · mineur
+- Correction : calcul des options de désécration.
+- Ajout : versions à viser construites autour d'un affixe Desecrated.
+
+### 2.0 · 25/12/2026 · majeur
+- Ajout : craft souple, budget et risque, comparaison des méthodes, rentabilité, finitions risquées, crafts enregistrés et partage.
+
+### 1.1 · 25/12/2026 · mineur
+- Ajout : prix actualisés une fois par jour.
+
+### 1.0 · 25/12/2026 · majeur
+- Première version publiée.
+
+## Limites connues
+
+- La valeur de revente est une estimation. Le site de trade refuse les relevés automatiques, donc elle se corrige avec les prix saisis par l'utilisateur.
+- Certains poids d'affixes arrivés en 1.0 ne sont pas publiés et sont estimés.
+- Désécration des préfixes d'armure : 3 options normales, supposé et à vérifier en jeu.
+- Omen of Putrefaction n'est pas calculé. Aucun item level maximum connu pour Raw Bloodstone.
+- Les versions 1 et 2 gardent leurs anciens calculs.

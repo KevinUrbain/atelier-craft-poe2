@@ -9,7 +9,7 @@ Même principe que la version 1 (site statique, aucune dépendance). Lancer `pyt
 
 Hypothèses propres à cette version : Omen of Catalysing Exaltation multiplie les poids par 1 + 0,2 × qualité (chiffre communautaire) ; Vaal Orb à 25 % par issue (communauté, avant la 1.0) ; Omen of Sanctification multiplie chaque affixe entre 0,78 et 1,22.
 Désécration : 1, 2 ou 3 affixes exclusifs parmi les 3 options dans 85, 14 et 1 % des cas (comptage communautaire sur 563 Rings, avant la 1.0, cité par exiledesk.com) ; 3 options normales quand le côté n'a pas d'affixe exclusif (supposé).
-Le stockage du navigateur est séparé de la version 1 (`atelier-poe2-v3`, `atelier-poe2-v3-crafts`).
+Le stockage du navigateur est séparé de la version 1 (`atelier-poe2-v3`, `-crafts`, `-bases`, `-recents`). `memory.js` : recherches récentes et bases testées, fichier de sauvegarde. `feedback.js` : numéro de version et formulaire de retour, qui ouvre une issue GitHub préremplie.
 
 ## Onglet « Bases chères »
 

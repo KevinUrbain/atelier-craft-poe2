@@ -1,0 +1,37 @@
+name: Retours des utilisateurs
+
+on:
+  issues:
+    types: [opened, edited, closed, reopened, deleted]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/retours.yml, tools/feedback.py]
+
+permissions:
+  contents: write
+  issues: read
+
+concurrency:
+  group: retours
+
+jobs:
+  update:
+    if: github.event_name != 'issues' || startsWith(github.event.issue.title, '[Retour]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      # le texte des issues n'est jamais placé dans une commande : le script le lit par l'API
+      - run: python3 tools/feedback.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Enregistrer
+        run: |
+          git add retours/retours.txt
+          if git diff --cached --quiet; then echo "Aucun changement"; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Retours des utilisateurs"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 5; done
+          exit 1

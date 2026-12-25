@@ -12,7 +12,7 @@
 <header class="band top">
   <div class="wrap">
     <h1>Atelier de craft PoE2</h1>
-    <p class="ver">Version 3. Anciennes versions : <a href="../v2/">version 2</a>, <a href="../">version 1</a></p>
+    <p class="ver">Version <span data-version>3</span>. <a href="https://github.com/KevinUrbain/atelier-craft-poe2/blob/main/SUIVI.md">Nouveautés</a>. Anciennes versions : <a href="../v2/">version 2</a>, <a href="../">version 1</a></p>
     <nav class="tabs" aria-label="Outils"><a href="./" aria-current="page">Craft</a><a href="bases.html">Bases chères</a></nav>
     <div class="finder">
       <label class="grow">Base de l’objet
@@ -24,7 +24,7 @@
     </div>
   </div>
 </header>
-<div class="jump"><nav class="scroll" aria-label="Sections"><a href="#objectif">Objectif</a><a href="#recette">Recette</a><a href="#suivi">Mon objet</a><a href="#mescrafts">Mes crafts</a><a href="#methodes">Méthodes</a><a href="#prix">Prix</a></nav></div>
+<div class="jump"><nav class="scroll" aria-label="Sections"><a href="#objectif">Objectif</a><a href="#recette">Recette</a><a href="#suivi">Mon objet</a><a href="#mescrafts">Mes crafts</a><a href="#methodes">Méthodes</a><a href="#prix">Prix</a><a href="#retour">Signaler</a></nav></div>
 <main>
   <section class="band" id="objectif"><div class="wrap two">
     <div>
@@ -61,7 +61,10 @@
   </div></section>
   <section class="band" id="mescrafts"><div class="wrap">
     <h2>Mes crafts</h2>
-    <div class="two"><div id="crafts"></div><div id="spent" class="panel"></div></div>
+    <p class="lead">Tout est gardé dans ce navigateur, sans compte. Si tu effaces les données du site ou changes d’appareil, tu les perds : télécharge une sauvegarde de temps en temps.</p>
+    <div class="two"><div><div id="crafts"></div><div id="recents" class="more"></div></div><div><div id="spent" class="panel"></div>
+      <div class="panel"><h3>Sauvegarde</h3><p>Le fichier contient tes crafts, tes recherches, tes bases testées, tes prix et tes réglages. À la restauration, il s’ajoute à ce qui est déjà ici.</p>
+        <div class="outs"><button type="button" id="backup">Télécharger une sauvegarde</button><button type="button" id="restore">Restaurer une sauvegarde</button></div><input id="restorefile" type="file" accept=".json,application/json" hidden aria-label="Fichier de sauvegarde"><p id="backupmsg" role="status"></p></div></div></div>
   </div></section>
   <section class="band alt" id="methodes"><div class="wrap">
     <h2>Méthodes de craft en 1.0</h2>
@@ -74,8 +77,9 @@
     <div class="finder"><label class="grow">Chercher une currency<input id="pq" type="search" autocomplete="off"></label><label class="num">Prix d’une base (Exalted)<input id="basecost" type="number" min="0" step="any" inputmode="decimal"></label></div>
     <div id="prices"></div>
   </div></section>
+  <section class="band alt" id="retour"></section>
 </main>
 <footer class="band"><div class="wrap">Données : <a href="https://poe2db.tw/us/">poe2db.tw</a> (bases, affixes, poids, adaptés sous <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>) et <a href="https://poe.ninja/poe2/economy">poe.ninja</a> (prix). Identifiants des filtres de trade issus de <a href="https://www.npmjs.com/package/exile-mcp">exile-mcp</a> (licence MIT). Outil de fan, sans lien avec Grinding Gear Games.</div></footer>
-<script src="engine.js"></script><script src="worker.js"></script><script src="demand.js"></script><script src="item.js"></script><script src="app.js"></script>
+<script src="engine.js"></script><script src="worker.js"></script><script src="demand.js"></script><script src="item.js"></script><script src="memory.js"></script><script src="feedback.js"></script><script src="app.js"></script>
 </body>
 </html>

@@ -39,7 +39,7 @@ $('q').addEventListener('keydown', e => {
 });
 $('results').addEventListener('click', e => { const b = e.target.closest('button'); if (b) choose(...found[b.dataset.i]); });
 document.addEventListener('click', e => { if (!e.target.closest('.finder')) closeR(); });
-function choose(c, b, mine) { closeR(); $('q').blur(); if (c.id !== st.cls) st.p = st.s = null; st.cls = c.id; st.base = b.n; if (mine) Object.assign(st, mine); return load(); }
+function choose(c, b, mine) { closeR(); $('q').blur(); used = true; rid = null; if (c.id !== st.cls) st.p = st.s = null; st.cls = c.id; st.base = b.n; if (mine) Object.assign(st, mine); return load(); }
 $('ilvl').addEventListener('change', e => { st.ilvl = Math.min(100, Math.max(1, parseInt(e.target.value) || 82)); e.target.value = st.ilvl; level(); });
 $('basecost').addEventListener('change', e => { st.baseEx = Math.max(0, parseFloat(e.target.value) || 0); level(); });
 async function load() {
@@ -86,7 +86,7 @@ async function check() {
   const kept = items.filter(x => M.isStrong(x.g, x.tier)), bad = items.filter(x => !kept.includes(x));
   const why = bad.map(x => `<li>${line(x)} : ${D.demand(x.g) < .55 ? 'affixe peu recherché' : 'affixe recherché, mais tier trop bas'}. Il occupe un emplacement.</li>`), good = kept.map(x => `<li>${line(x)} : ${D.demand(x.g) >= .8 ? 'affixe très recherché' : 'affixe recherché'}${x.tier ? '' : ', au meilleur tier'}.</li>`), list = `<ul>${good.join('')}${why.join('')}</ul>`;
   const low = st.ilvl < 75 ? `<p class="mid">Item level ${st.ilvl} : les meilleurs tiers des autres affixes ne sont pas tous accessibles. Vise 75 ou plus, 82 pour tout avoir.</p>` : '';
-  if (!kept.length) { box.classList.remove('busy'); box.innerHTML = `<div class="panel"><p class="verdict bad">À laisser</p>${list}<p>Aucun affixe ne mérite un craft. Une base blanche est un meilleur départ : ses emplacements sont libres.</p>${low}</div>`; return; }
+  if (!kept.length) { remember(items, 'À laisser', 'bad'); box.classList.remove('busy'); box.innerHTML = `<div class="panel"><p class="verdict bad">À laisser</p>${list}<p>Aucun affixe ne mérite un craft. Une base blanche est un meilleur départ : ses emplacements sont libres.</p>${low}</div>`; return; }
   const top = kept.filter(x => D.demand(x.g) >= .75 && x.tier < 2).length, clean = !bad.length;
   const V = top === 2 ? ['good', 'Très bonne base'] : top && clean ? ['good', 'Bonne base'] : top ? ['mid', 'Bon affixe, base imparfaite'] : ['mid', 'Base correcte'];
   box.classList.add('busy'); box.innerHTML = `<div class="panel"><p class="verdict ${V[0]}">${V[1]}</p>${list}${low}<p class="dim">Calcul du craft en cours, quelques secondes.</p></div>`;
@@ -100,6 +100,7 @@ async function check() {
   const half = a.q[100], most = a.q[180];
   const K = a.d.restart || worth <= 0 ? ['bad', 'Ne la craft pas : une base blanche revient moins cher.'] : save < .2 ? ['bad', 'Poker : tu finiras presque toujours par la jeter. Vends-la plutôt telle quelle.'] : save < .5 ? ['mid', 'Craftable, mais risqué : plus d’une fois sur deux, il faudra une autre base.'] : a.d.value > 20 ? ['mid', 'Craftable, mais cher à finir. Compare avec son prix de vente telle quelle.'] : ['good', 'Craftable : tu peux continuer sur cette base.'];
   const names = s => P.list.filter(t => t.role === 'any' && t.g.s === s).map(t => `${line(t)} ou mieux`).join(', '), need = ['p', 's'].filter(s => P.any[s]).map(s => `<li>${P.any[s]} ${s === 'p' ? 'préfixe' : 'suffixe'}${P.any[s] > 1 ? 's' : ''} parmi : ${names(s)}</li>`).join('');
+  remember(items, V[1], K[0]);
   box.innerHTML = `<div class="panel"><p class="verdict ${V[0]}">${V[1]}</p>${list}${low}
   <p class="verdict small ${K[0]}">${K[1]}</p>
   <div class="facts"><div><b>${pct(save)}</b><span>de chances de finir sans jeter cette base</span></div><div><b>${money(a.d.value)}</b><span>en moyenne pour finir</span></div><div><b>${worth > 0 ? money(worth) : '0'}</b><span>prix maximal à payer pour cette base</span></div></div>
@@ -110,6 +111,24 @@ async function check() {
   ${a.d.restart || !a.d.mats ? '' : `<p>Prochaine étape : <b>${mats(a.d.mats)}</b>, pour ${money(a.d.cost)}.</p>`}
   <p><a class="btn main" href="${craftLink(items, P)}">Ouvrir ce craft</a></p><p class="dim">Il remplace le craft ouvert dans l’onglet Craft. Enregistre celui-ci avant si tu veux le garder.</p></div>`;
 }
+
+/* ---------- bases testées, gardées dans le navigateur ---------- */
+const Mem = PoeMemory; let used = false, rid = null;   // used : l'utilisateur a agi, la base affichée à l'ouverture n'est pas une recherche
+for (const t of ['change', 'click']) document.addEventListener(t, () => used = true, true);
+function remember(items, verdict, tone) {
+  if (used) rid = Mem.remember('bases', rid, { key: JSON.stringify([st.base, st.ilvl, st.p, st.s]), name: base.n, info: items.map(x => `${I.short(x.g)} T${x.tier + 1}`).join(', '), verdict, tone, st: { cls: st.cls, base: st.base, ilvl: st.ilvl, baseEx: st.baseEx, p: st.p, s: st.s } });
+  renderRecents();
+}
+function renderRecents() {
+  const l = Mem.list('bases').sort((a, b) => (b.pin || 0) - (a.pin || 0) || b.ts - a.ts);
+  $('recents').innerHTML = l.length ? `<h3>Mes bases testées</h3><ul class="saved">${l.map(x => `<li class="${x.pin ? 'on' : ''}"><div><b>${esc(x.name)}</b><small>${esc(x.info)}</small><small>${esc(x.verdict)}, ${Mem.ago(x.ts)}${x.pin ? ', gardée' : ''}</small></div><button type="button" data-r="open" data-id="${esc(x.id)}">Ouvrir</button><button type="button" data-r="pin" data-id="${esc(x.id)}">${x.pin ? 'Ne plus garder' : 'Garder'}</button><button type="button" class="ghost" data-r="forget" data-id="${esc(x.id)}">Supprimer</button></li>`).join('')}</ul><p class="dim">Les 15 dernières bases testées restent dans ce navigateur, plus celles que tu choisis de garder.</p>` : '';
+}
+$('recents').addEventListener('click', e => {
+  const b = e.target.closest('[data-r]'); if (!b) return; const x = Mem.list('bases').find(x => x.id === b.dataset.id); if (!x) return;
+  if (b.dataset.r === 'open') { rid = x.id; st = tidySt(x.st); $('ilvl').value = st.ilvl; $('basecost').value = st.baseEx; load(); $('test').scrollIntoView(); }
+  else { Mem[b.dataset.r]('bases', x.id); renderRecents(); }
+});
+PoeFeedback.context = () => ({ text: base ? `Page : Bases chères\nBase : ${base.n}, item level ${st.ilvl}\nAffixes : ${['p', 's'].filter(s => st[s] && G(st[s].g)).map(s => `${G(st[s].g).tiers[st[s].tier].t} (T${st[s].tier + 1})`).join(' ; ') || 'aucun'}\nPrix du ${idx.date}` : 'Page : Bases chères' });
 
 /* ---------- meilleures bases du type choisi ---------- */
 async function renderTop() {
@@ -152,13 +171,16 @@ $('readpaste').addEventListener('click', async () => {
   msg.textContent = st.p || st.s ? `${(st.p ? 1 : 0) + (st.s ? 1 : 0)} affixe${st.p && st.s ? 's' : ''} reconnu${st.p && st.s ? 's' : ''}${miss.length ? `, non reconnus : ${miss.join(' ; ')}` : ''}.` : 'Aucun affixe reconnu. Choisis-les dans les listes.';
 });
 
-async function start() {
+const tidySt = s => {
   const int = (v, a, b, d) => Number.isFinite(+v) ? Math.min(b, Math.max(a, Math.round(+v))) : d, mod = x => x && typeof x.g === 'string' ? { g: x.g, tier: int(x.tier, 0, 40, 0) } : null;
-  try { const s = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('atelier-poe2-v2-bases') || 'null'); if (s?.cls) st = { cls: String(s.cls), base: String(s.base), ilvl: int(s.ilvl, 1, 100, 82), baseEx: s.baseEx >= 0 ? +s.baseEx : 6, p: mod(s.p), s: mod(s.s) }; } catch { }
+  return { cls: String(s.cls), base: String(s.base), ilvl: int(s.ilvl, 1, 100, 82), baseEx: s.baseEx >= 0 ? +s.baseEx : 6, p: mod(s.p), s: mod(s.s) };
+};
+async function start() {
+  try { const s = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('atelier-poe2-v2-bases') || 'null'); if (s?.cls) st = tidySt(s); } catch { }
   try { const get = f => fetch(f, { cache: 'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); }), [a, b, m, t] = await Promise.all([get('../data/index.json'), get('../data/prices.json'), get('data/magic.json'), get('data/trade-stats.json').catch(() => ({}))]); idx = PoeItem.tidyIndex({ ...a, ...b }); all = m; tradeIds = t; } catch { $('verdict').innerHTML = '<p class="bad">Les données n’ont pas pu être chargées. Recharge la page.</p>'; return; }
   $('ilvl').value = st.ilvl; $('basecost').value = st.baseEx;
   $('alllead').textContent = `Les trois meilleurs couples d’affixes de chaque type, au meilleur tier, item level ${all.ilvl}, avec une base blanche à 6 Exalted. Prix des orbes du ${all.date.split('-').reverse().join('/')}, les plus chères d’abord.`;
-  renderAll(); load();
+  renderAll(); renderRecents(); load();
 }
 start();
 }
