@@ -3,7 +3,7 @@ if (typeof importScripts === 'function') importScripts('engine.js');
 (function (root) {
   const cache = new Map();
   function get(cfg, extra) {
-    const key = JSON.stringify([cfg.cls, cfg.ilvl, cfg.baseCost, cfg.effort, cfg.hitMul, cfg.rare, cfg.goal, cfg.disabled, cfg.priceKey, cfg.targets.map(t => [t.k, t.s, t.f, t.g, t.t, t.minLevel])]);
+    const key = JSON.stringify([cfg.cls, !!cfg.magic, cfg.ilvl, cfg.baseCost, cfg.effort, cfg.hitMul, cfg.rare, cfg.goal, cfg.disabled, cfg.priceKey, cfg.targets.map(t => [t.k, t.s, t.f, t.g, t.t, t.minLevel])]);
     let S = cache.get(key); const more = extra || [];
     if (!S || S.ok && more.some(e => !S.ids.has(S.M.enc(e)))) {
       S = PoeEngine.solve(cfg, more); cache.delete(key); cache.set(key, S); if (cache.size > 5) cache.delete(cache.keys().next().value);
@@ -34,6 +34,8 @@ if (typeof importScripts === 'function') importScripts('engine.js');
     sens: (m, S) => { const l = [1 / 1.5, 1.5].map(hitMul => get({ ...m.cfg, hitMul })).filter(s => s.ok).map(s => s.x); return { ok: l.length === 2, lo: Math.min(S.x, ...l), hi: Math.max(S.x, ...l) }; }
   };
   root.PoeJob = function (m) {
+    // coût moyen de plusieurs bases Magic, sans passer par la mémoire des recettes
+    if (m.type === 'magic') return { ok: true, list: m.lists.map(targets => { const S = PoeEngine.solve({ ...m.cfg, targets }); return S.ok ? S.x + m.cfg.baseCost : null; }) };
     const S = get(m.cfg, m.states || (m.state ? [m.state] : [])); if (!S.ok) return { ok: false };
     return JOBS[m.type](m, S);
   };

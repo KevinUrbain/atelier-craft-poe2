@@ -51,3 +51,10 @@ footer{background:var(--deep);color:var(--soft);font-size:15px}
 .price{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px}.price label{display:grid;gap:4px;font-size:15px}.price .grow{flex:1 1 180px}.price select{width:auto}
 .buy,.saved{list-style:none;margin:0;padding:0}.buy li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.buy b{color:var(--rare)}
 .buy a{display:inline-block;padding:4px 0 4px 6px}.saved li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.saved li>div{flex:1 1 220px}.saved li.on b{color:var(--cop)}.saved small{display:block;color:var(--soft);font-size:15px}
+
+.tabs{display:flex;gap:4px;margin-top:16px;border-bottom:1px solid #6f9b8c}.tabs a{color:var(--ink);text-decoration:none;font-size:18px;padding:10px 18px;border-radius:4px 4px 0 0}.tabs a:hover{background:#3b6a5b}.tabs [aria-current]{background:var(--bg);font-weight:700}
+.slot{display:grid;gap:10px;padding:14px 16px;border-top:1px solid #22342e}.slot label{display:grid;gap:4px;font-size:15px;color:var(--soft)}.slot select{color:var(--magic)}
+.btn{display:inline-block;padding:10px 18px;border-radius:4px;text-decoration:none}.even{gap:8px 48px}@media(min-width:960px){.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.magic{list-style:none;margin:0 0 20px;padding:0}.magic li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center}.magic .t span{display:block;color:var(--magic);font-weight:500}.magic b{color:var(--rare);font-size:18px;text-align:right}.magic b small{display:block;color:var(--soft);font-size:14px;font-weight:400}.magic .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}.magic .acts a{padding:10px 0}
+#all{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:12px 48px;margin-top:24px}
+.kind .magic,.kind details{margin:0}

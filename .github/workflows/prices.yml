@@ -22,6 +22,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 tools/update_prices.py
+      - name: Liste des bases chères
+        run: node v2/tools/build_magic.js
+        continue-on-error: true # les prix sont publiés même si cette liste échoue
       - name: Enregistrer et republier
         env:
           GH_TOKEN: ${{ github.token }}
@@ -29,7 +32,7 @@ jobs:
           if git diff --quiet -- data/prices.json; then echo "Aucun changement"; exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add data/prices.json
+          git add data/prices.json v2/data/magic.json
           git commit -m "Prix du $(date -u +%F)"
           git pull --rebase origin main
           git push origin HEAD:main

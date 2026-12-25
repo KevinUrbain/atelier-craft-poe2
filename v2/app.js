@@ -39,7 +39,7 @@ const maxA = () => cls.group === 'jewel' ? 2 : 3;
 const reach = g => g.tiers.filter(t => t.l <= st.ilvl);
 const SRC = { d: 'Desecrated', b: 'Bloodforged', o: 'Altered Collarbone' };
 const srcOf = g => g.k === 'e' ? g.src : SRC[g.k];
-const short = g => g.tiers[0].t.replace(/\(?-?\d[\d.]*(–-?\d[\d.]*)?\)?/g, '').replace(/[+%]/g, '').replace(/\s+/g, ' ').replace(/^ (increased|to|more) /, '').replace(/^ ?(increased|to|more) /, '').replace(/Adds to /, 'Adds ').replace(/ \/ (to|increased) /g, ' / ').trim();
+const short = PoeItem.short;
 const engineTarget = t => { const g = G(t.g), a = g.tiers[Math.min(t.tier, g.tiers.length - 1)]; return { k: g.k, s: g.s, f: g.f, g: g.g, lord: g.lord, t: a.t, minLevel: a.l, low: E.nums(a.t)[0] ?? 0 }; };
 const souple = () => st.mode === 'souple';
 const need = () => st.targets.filter(t => t.role !== 'opt' && G(t.g)).slice(0, E.MAXT);
@@ -338,21 +338,12 @@ async function appraise(list, rare = true) {
 }
 
 /* ---------- recherche préremplie sur le site de trade ---------- */
-function statFilters(t, kind = 'explicit') {
-  const g = G(t.g), tier = g.tiers[t.tier], a = g.g.split(' / '), b = tier.t.split(' / '); if (a.length !== b.length) return null; const out = [];
-  for (let i = 0; i < a.length; i++) {
-    const r = tradeIds[a[i].trim()]; if (!r) return null; const sc = r[2], loc = r[1] && (sc === 'weapon' ? cls.group === 'weapon' && cls.label !== 'Quivers' : sc === 'armour' || sc === 'shield' ? cls.group === 'armour' : sc === 'sceptre' ? cls.label === 'Sceptres' : false);
-    const n = E.nums(b[i]), min = /^Adds # to #/.test(a[i]) && n.length >= 3 ? (n[0] + n[n.length > 3 ? 2 : 1]) / 2 : n[0];
-    out.push({ id: `${kind}.stat_${loc ? r[1] : r[0]}`, ...(n.length && min > 0 ? { value: { min } } : {}) });
-  }
-  return out;
-}
+const statFilters = (t, kind) => PoeItem.statFilters(tradeIds, cls, G(t.g), t.tier, kind);
 function tradeUrl({ all = [], groupsAny = [], rarity, fractured }) {
   const miss = [], get = (l, kind) => l.flatMap(t => { const f = statFilters(t, kind); if (!f) miss.push(short(G(t.g))); return f || []; });
   const stats = [{ type: 'and', filters: [...get(all), ...get(fractured || [], 'fractured')] }];
   for (const g of groupsAny) { const l = g.list.filter(t => { const f = statFilters(t); if (!f || f.length > 1) { miss.push(short(G(t.g))); return false; } return true; }); if (l.length >= g.n) stats.push({ type: 'count', value: { min: g.n }, filters: get(l) }); }
-  const q = { query: { status: { option: 'online' }, type: base.n, stats, ...(rarity ? { filters: { type_filters: { filters: { rarity: { option: rarity } } } } } : {}) }, sort: { price: 'asc' } };
-  return { href: `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(idx.league)}?q=${encodeURIComponent(JSON.stringify(q))}`, miss };
+  return { href: PoeItem.tradeHref(idx.league, base.n, stats, rarity), miss };
 }
 function targetUrl() { const T = need(); return tradeUrl({ all: T.filter(t => t.role === 'req'), groupsAny: ['p', 's'].filter(s => wants(s)).map(s => ({ n: wants(s), list: T.filter(t => t.role === 'any' && G(t.g).s === s) })) }); }
 const missTxt = m => m.length ? `<p class="dim">Filtre à ajouter à la main : ${esc([...new Set(m)].join(', '))}.</p>` : '';
@@ -465,14 +456,9 @@ $('budget').addEventListener('change', () => { st.budget = parseFloat($('budget'
 /* ---------- lecture d'un objet collé ---------- */
 $('readpaste').addEventListener('click', async () => {
   const raw = $('paste').value, msg = $('pastemsg'); if (!raw.trim()) { msg.textContent = 'Colle d’abord le texte de l’objet.'; return; }
-  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean); let best = null;
-  for (const c of idx.classes) for (const b of c.bases) if (lines.slice(0, 6).some(l => l === b.n || l.endsWith(' ' + b.n) || l.includes(b.n + ' ')) && (!best || b.n.length > best[1].n.length)) best = [c, b];
-  if (!best) { msg.textContent = 'Base non reconnue. Le texte doit venir du jeu en anglais.'; return; }
-  const il = raw.match(/Item Level: (\d+)/); if (best[0].id !== st.cls) { st.cls = best[0].id; st.targets = []; st.alt = {}; st.preset = null; } st.cid = null; st.variant = null; st.base = best[1].n; if (il) { st.ilvl = +il[1]; $('ilvl').value = st.ilvl; } st.item = { r: /Rarity: Rare/.test(raw) ? 2 : /Rarity: Magic/.test(raw) ? 1 : 0, mods: [] }; await loadCls();
-  const out = [], miss = []; let hint = {}, buf = [], mode = null;
-  const flush = () => { if (mode && buf.length) { const t = buf.map(l => l.replace(/\((?:-?[\d.]+)[-–](?:-?[\d.]+)\)/g, '').replace(/\s*\((fractured|crafted|desecrated)\)/gi, '').replace(/ — .*$/, '').trim()).join(' / '); const v = E.nums(t.replace(/(\d)-(\d)/g, '$1 $2')), key = t.replace(/\+?-?\d+(?:\.\d+)?/g, '#').toLowerCase(); const g = groups.find(g => g.g.toLowerCase() === key && g.s === mode); if (g) { let k = g.tiers.findIndex(x => { const n = E.nums(x.t); return n.length >= v.length * 2 ? v.every((y, i) => y >= n[2 * i] && y <= n[2 * i + 1]) : n.length === v.length ? v.every((y, i) => y === n[i]) : false; }); if (k < 0) { k = g.tiers.findIndex(x => (E.nums(x.t)[0] ?? 0) <= v[0]); if (k < 0) k = g.tiers.length - 1; } out.push({ g: g.id, tier: k, ...hint }); } else { miss.push(t); out.push({ s: mode, ...hint }); } } buf = []; };
-  for (const l of lines) { const h = l.match(/^\{\s*(.*?)(Prefix|Suffix) Modifier/); if (h) { flush(); mode = h[2] === 'Prefix' ? 'p' : 's'; hint = { ...(/Fractured/i.test(h[1]) && { fr: 1 }), ...(/Desecrated/i.test(h[1]) && { de: 1 }), ...(/Crafted/i.test(h[1]) && { cr: 1 }) }; } else if (/^(\{|-{4,})/.test(l)) { flush(); mode = null; } else if (mode && !/^\(/.test(l)) buf.push(l); }
-  flush();
+  const h = PoeItem.header(raw, idx.classes); if (!h) { msg.textContent = 'Base non reconnue. Le texte doit venir du jeu en anglais.'; return; }
+  if (h.cls.id !== st.cls) { st.cls = h.cls.id; st.targets = []; st.alt = {}; st.preset = null; } st.cid = null; st.variant = null; st.base = h.base.n; if (h.ilvl) { st.ilvl = h.ilvl; $('ilvl').value = st.ilvl; } st.item = { r: h.r, mods: [] }; await loadCls();
+  const { out, miss } = PoeItem.mods(raw, groups);
   for (const s of ['p', 's']) while (out.filter(m => side(m) === s).length > maxA()) out.splice(out.findLastIndex(m => side(m) === s), 1);
   st.item.mods = out; hist = []; msg.textContent = out.length ? `${out.length - miss.length} affixe${out.length - miss.length > 1 ? 's' : ''} reconnu${out.length - miss.length > 1 ? 's' : ''}${miss.length ? `, non reconnus : ${miss.join(' ; ')}` : ''}.` : 'Aucun affixe lu. Utilise Ctrl+Alt+C, qui copie les préfixes et suffixes détaillés.'; render();
 });
@@ -502,7 +488,7 @@ function render() { renderCard(); renderMine(); save(); clearTimeout(timer); $('
 async function start(d) {
   try { const s = d?.st || JSON.parse(localStorage.getItem(KEY) || 'null'); if (s?.cls) st = { ...st, ...clean(s), off: s.off || [], prices: s.prices || {}, baseEx: s.baseEx ?? 6, cid: s.cid || null }; const k = JSON.parse(localStorage.getItem(KEYDB) || 'null'); if (k?.crafts) db = { crafts: k.crafts, obs: k.obs || [] }; } catch { }
   readShare();
-  try { const load = f => fetch(f, { cache: 'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); }); const [a, b, t] = await Promise.all([load('../data/index.json'), load('../data/prices.json'), load('data/trade-stats.json').catch(() => ({}))]); idx = { ...a, ...b }; tradeIds = t; } catch { $('summary').innerHTML = '<p class="bad">Les données n’ont pas pu être chargées. Recharge la page.</p>'; return; }
+  try { const load = f => fetch(f, { cache: 'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); }); const [a, b, t] = await Promise.all([load('../data/index.json'), load('../data/prices.json'), load('data/trade-stats.json').catch(() => ({}))]); idx = PoeItem.tidyIndex({ ...a, ...b }); tradeIds = t; } catch { $('summary').innerHTML = '<p class="bad">Les données n’ont pas pu être chargées. Recharge la page.</p>'; return; }
   $('cls').innerHTML = '<option value="">Tous</option>' + [...new Set(idx.classes.map(clsName))].map(n => `<option>${esc(n)}</option>`).join('');
   $('ilvl').value = st.ilvl; $('basecost').value = st.baseEx; const dd = idx.date.split('-').reverse().join('/');
   $('pricelead').textContent = `Prix en Exalted Orbs, relevés le ${dd} sur la ligue ${idx.league} (1 Divine Orb = ${nf(idx.rates.exalted, 0)} Exalted Orbs = ${nf(idx.rates.chaos, 1)} Chaos Orbs). Ils sont actualisés une fois par jour : corrige ceux qui ont bougé depuis.`;

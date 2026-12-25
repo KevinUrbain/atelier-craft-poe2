@@ -332,7 +332,8 @@
     const LIMIT = cfg.limit || 60000, t0 = Date.now(); let truncated = false;
     for (let i = 0; i < keys.length; i++) {
       const o = M.dec(keys[i]);
-      if (o.r === 2 && M.isGoal(o.m)) { acts.push(null); continue; }
+      if (o.r === (cfg.magic ? 1 : 2) && M.isGoal(o.m))   // magic : on s'arrête à l'objet Magic voulu
+        { acts.push(null); continue; }
       const A = M.actions(o);
       for (const a of A) { const n = a.tr.length; a.to = new Array(n); a.p = new Array(n); a.tr.forEach(([k, p], j) => { a.to[j] = k === M.RESTART ? -1 : (keys.length < LIMIT || ids.has(k)) ? id(k) : (truncated = true, -1); a.p[j] = p; }); delete a.tr; }
       acts.push(A);
