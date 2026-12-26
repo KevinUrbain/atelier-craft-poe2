@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Simulateur, Atelier de craft PoE2</title>
+<meta name="description" content="Clique les orbes de Path of Exile 2 sur un objet virtuel et vois la chance de chaque affixe avant de dépenser.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Marcellus&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="lab">
+<header class="band top">
+  <div class="wrap">
+    <h1>Atelier de craft PoE2</h1>
+    <p class="ver">Version <span data-version>3</span>. <a href="https://github.com/KevinUrbain/atelier-craft-poe2/blob/main/SUIVI.md">Nouveautés</a>. Anciennes versions : <a href="../v2/">version 2</a>, <a href="../">version 1</a></p>
+    <nav class="tabs" aria-label="Outils"><a href="./">Craft</a><a href="simulateur.html" aria-current="page">Simulateur</a><a href="bases.html">Bases chères</a><a href="farming.html">Farming</a></nav>
+    <div class="finder">
+      <label class="grow">Base<input id="q" type="search" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="results" placeholder="Nom de la base, par exemple Fanatic Bow"></label>
+      <label class="num">Item level<input id="ilvl" type="number" min="1" max="100" inputmode="numeric"></label>
+      <label class="num">Base blanche (Exalted)<input id="basecost" type="number" min="0" step="any" inputmode="decimal"></label>
+      <div id="results" role="listbox" aria-label="Bases trouvées" hidden></div>
+    </div>
+  </div>
+</header>
+<main>
+  <section class="band" id="objet"><div class="wrap two">
+    <div>
+      <h2>Mon objet virtuel</h2>
+      <article id="it" class="item r0" aria-live="polite"></article>
+      <div class="outs" id="tools"></div>
+      <div class="facts" id="spent"></div>
+      <details id="log"><summary>Historique des tirages</summary><ol id="loglist"></ol></details>
+      <details id="edit"><summary>Partir d’un objet que j’ai déjà</summary><div id="editbox"></div></details>
+    </div>
+    <div>
+      <h2>Les affixes que je veux</h2>
+      <p class="lead">Choisis-les pour voir tes chances sur chaque orbe. C’est facultatif : tu peux aussi cliquer sans objectif.</p>
+      <div id="want"></div>
+    </div>
+  </div></section>
+  <section class="band alt" id="orbes"><div class="wrap">
+    <h2>Choisir une orbe</h2>
+    <p class="lead" id="orblead"></p>
+    <div id="orbs"></div>
+  </div></section>
+  <section class="band" id="chances"><div class="wrap">
+    <h2 id="tabtitle">Ce qui peut tomber</h2>
+    <div id="table"></div>
+  </div></section>
+  <section class="band alt" id="serie"><div class="wrap">
+    <h2>Rejouer ma suite en masse</h2>
+    <div id="mass"></div>
+  </div></section>
+  <section class="band" id="retour"></section>
+</main>
+<div id="bar" role="region" aria-label="Orbe choisie"></div>
+<footer class="band"><div class="wrap">Données : <a href="https://poe2db.tw/us/">poe2db.tw</a> (bases, affixes, poids, adaptés sous <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>) et <a href="https://poe.ninja/poe2/economy">poe.ninja</a> (prix). Identifiants des filtres de trade issus de <a href="https://www.npmjs.com/package/exile-mcp">exile-mcp</a> (licence MIT). Outil de fan, sans lien avec Grinding Gear Games.</div></footer>
+<script src="engine.js"></script><script src="emu.js"></script><script src="demand.js"></script><script src="item.js"></script><script src="memory.js"></script><script src="feedback.js"></script><script src="simulateur.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 Ce document liste ce que fait l'application et chaque mise à jour. Il est complété à chaque publication.
 
 - Application : [version 3](https://kevinurbain.github.io/atelier-craft-poe2/v3/) (en cours), [version 2](https://kevinurbain.github.io/atelier-craft-poe2/v2/) et [version 1](https://kevinurbain.github.io/atelier-craft-poe2/) (figées)
-- Version actuelle : **3.9**
+- Version actuelle : **3.10**
 - Retours des utilisateurs : [retours/retours.txt](retours/retours.txt)
 - Détails techniques : [README](README.md), [v3/README](v3/README.md)
 
@@ -49,6 +49,17 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 | Test d'une base trouvée : qualité, chances, prix maximal à payer | 2.2 |
 | Bases testées gardées dans le navigateur | 3.4 |
 
+### Onglet Simulateur
+| Fonctionnalité | Depuis |
+|---|---|
+| Objet virtuel : cliquer une orbe, avec ou sans omen, et voir l'affixe tiré | 3.10 |
+| Annuler, rétablir, nouvelle base, historique et dépense totale | 3.10 |
+| Affixes voulus, avec la chance de les obtenir affichée sur chaque orbe | 3.10 |
+| Chance de chaque affixe et de chaque tier pour l'orbe choisie | 3.10 |
+| Désécration : choix parmi les 3 affixes révélés | 3.10 |
+| Suite d'orbes rejouée sur 1 000 à 100 000 bases : taux de réussite et coût moyen | 3.10 |
+| Départ d'un objet existant, écrit à la main ou collé depuis le jeu | 3.10 |
+
 ### Onglet Farming
 | Fonctionnalité | Depuis |
 |---|---|
@@ -67,6 +78,9 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 | Formulaire « Signaler un problème », avec GitHub ou sans compte par Google Form | 3.4, Google en 3.5 |
 
 ## Historique des mises à jour
+
+### 3.10 · 26/12/2026 · mineur
+- Ajout : onglet « Simulateur », avec le calcul des chances de chaque orbe. L'onglet Craft ne change pas. Forgemarks, Bloodvials et Vaal Orb ne sont pas encore simulés.
 
 ### 3.9 · 26/12/2026 · mineur
 - Ajout : onglet « Farming », séparé du craft : mécaniques de la ligue, combos, associations, pourcentages des maps, maîtres et arbre d'atlas. Contenu relevé pour la version 1.0.1 du jeu, à revoir à chaque patch ou nouvelle ligue.

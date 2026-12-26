@@ -20,10 +20,10 @@
   }
   /* Copie détaillée (Ctrl+Alt+C) : chaque affixe suit une ligne « { Prefix Modifier … } ». */
   function mods(raw, groups) {
-    const out = [], miss = []; let hint = {}, buf = [], mode = null;
-    const flush = () => { if (mode && buf.length) { const t = buf.map(tidy).join(' / '), m = match(t, groups, mode); if (!m) miss.push(t); out.push({ ...(m || { s: mode }), ...hint }); } buf = []; };
+    const out = [], miss = [], txt = []; let hint = {}, buf = [], mode = null;
+    const flush = () => { if (mode && buf.length) { const t = buf.map(tidy).join(' / '), m = match(t, groups, mode); if (!m) miss.push(t); txt.push(t); out.push({ ...(m || { s: mode }), ...hint }); } buf = []; };
     for (const l of linesOf(raw)) { const h = l.match(/^\{\s*(.*?)(Prefix|Suffix) Modifier/); if (h) { flush(); mode = h[2] === 'Prefix' ? 'p' : 's'; hint = { ...(/Fractured/i.test(h[1]) && { fr: 1 }), ...(/Desecrated/i.test(h[1]) && { de: 1 }), ...(/Crafted/i.test(h[1]) && { cr: 1 }) }; } else if (/^(\{|-{4,})/.test(l)) { flush(); mode = null; } else if (mode && !/^\(/.test(l)) buf.push(l); }
-    flush(); return { out, miss };
+    flush(); return { out, miss, txt };
   }
   /* Filtres du site de trade pour un affixe, ou null si l'un d'eux n'est pas connu. */
   function statFilters(ids, cls, g, tier, kind = 'explicit') {
