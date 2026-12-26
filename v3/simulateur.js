@@ -7,7 +7,7 @@ const KEY = 'atelier-poe2-v3-sim', files = {}, SIDE = { p: 'Préfixe', s: 'Suffi
 let idx, cls, base, mods = [], groups = [], ctx, where = new Map(), all = false, polled = '';
 const empty = () => ({ r: 0, a: [] });
 /* log : tirages faits ; pos : où l'on en est (annuler et rétablir) ; past : dépense des bases précédentes. */
-let st = { cls: 'Boots_dex', base: '', ilvl: 82, baseEx: 6, start: empty(), log: [], pos: 0, past: 0, bases: 1, want: [], sel: null, pend: null, runs: 10000 };
+let st = { cls: 'Boots_dex', base: '', ilvl: 82, baseEx: 6, start: empty(), log: [], pos: 0, past: 0, bases: 1, want: [], sel: null, pend: null, runs: 100000 };
 const G = id => groups.find(g => g.id === id), max = () => cls.group === 'jewel' ? 2 : 3;
 const now = () => st.pos ? st.log[st.pos - 1].item : st.start;
 const money = v => { if (!isFinite(v)) return 'prix inconnu'; if (v >= 1) return nf(v, v < 10 ? 1 : 0) + ' div'; const c = v * idx.rates.chaos; return c >= 1 ? nf(c, c < 10 ? 1 : 0) + ' chaos' : nf(v * idx.rates.exalted, 1) + ' ex'; };
@@ -185,7 +185,7 @@ function renderMass() {
   if (m) { const spent = m.spent.reduce((a, r, j) => a + r * paid(price(S[j])), 0) + m.n * bc; out = `<div class="facts"><div><b>${pct(m.win / m.n)}</b><span>des bases donnent tous les affixes voulus</span></div><div><b>${m.win ? money(spent / m.win) : 'Aucune réussite'}</b><span>${m.win ? 'en moyenne par objet réussi, bases comprises' : `sur ${nf(m.n, 0)} bases`}</span></div><div><b>${m.win ? nf(m.n / m.win, 0) : 'Plus de ' + nf(m.n, 0)}</b><span>bases pour un objet réussi</span></div></div>${m.win && m.win < 30 ? `<p class="mid">Seulement ${m.win} réussite${m.win > 1 ? 's' : ''} : ce chiffre est approximatif. Lance plus de bases pour le préciser.</p>` : ''}<h3>Affixes présents à la fin</h3><ul>${W.map((t, i) => `<li>${esc(t.g)} : ${pct(m.got[i] / m.n)}</li>`).join('')}</ul>`; }
   box.innerHTML = `<p class="lead">L’app refait cette suite sur des bases neuves et compte les objets qui ont tous les affixes voulus.${st.pos ? '' : ' C’est la suite utilisée sur ta base précédente.'}</p>
   <ol class="steps">${S.map((a, j) => `<li><b>${esc(actName(a))}</b>${m ? `<span class="res">Atteinte par ${pct(m.spent[j] / m.n)} des bases</span>` : ''}${j < S.length - 1 ? `<label class="check"><input type="checkbox" data-stop="${j}"${keep[j] ? '' : ' checked'}>Jeter la base si cette étape n’apporte pas un affixe voulu</label>` : ''}</li>`).join('')}</ol>
-  <div class="price"><label>Bases à tester<select id="runs">${[1000, 10000, 100000].map(n => `<option value="${n}"${n === st.runs ? ' selected' : ''}>${nf(n, 0)}</option>`).join('')}</select></label><button type="button" class="main" id="run">Lancer la série</button></div><p id="m-msg" role="status"></p>${out}`;
+  <div class="price"><label>Bases à tester<select id="runs">${[1000, 10000, 100000, 1000000].map(n => `<option value="${n}"${n === st.runs ? ' selected' : ''}>${nf(n, 0)}</option>`).join('')}</select></label><button type="button" class="main" id="run">Lancer la série</button></div><p id="m-msg" role="status"></p>${out}`;
 }
 $('mass').addEventListener('change', e => { if (e.target.dataset.stop) { st.keep = st.keep || []; st.keep[e.target.dataset.stop] = !e.target.checked; st.mass = null; } else if (e.target.id === 'runs') st.runs = +e.target.value; else return; renderMass(); save(); });
 $('mass').addEventListener('click', e => {

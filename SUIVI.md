@@ -57,7 +57,7 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 | Affixes voulus, avec la chance de les obtenir affichée sur chaque orbe | 3.10 |
 | Chance de chaque affixe et de chaque tier pour l'orbe choisie | 3.10 |
 | Désécration : choix parmi les 3 affixes révélés | 3.10 |
-| Suite d'orbes rejouée sur 1 000 à 100 000 bases : taux de réussite et coût moyen | 3.10 |
+| Suite d'orbes rejouée sur 1 000 à 1 000 000 de bases : taux de réussite et coût moyen | 3.10 |
 | Départ d'un objet existant, écrit à la main ou collé depuis le jeu | 3.10 |
 
 ### Onglet Farming
