@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Farming, Atelier de craft PoE2</title>
+<meta name="description" content="Les mécaniques de Path of Exile 2, les combos qui rapportent, les tablettes, les maîtres et l’arbre d’atlas.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Marcellus&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="farm">
+<header class="band top">
+  <div class="wrap">
+    <h1>Atelier de craft PoE2</h1>
+    <p class="ver">Version <span data-version>3</span>. <a href="https://github.com/KevinUrbain/atelier-craft-poe2/blob/main/SUIVI.md">Nouveautés</a>. Anciennes versions : <a href="../v2/">version 2</a>, <a href="../">version 1</a></p>
+    <nav class="tabs" aria-label="Outils"><a href="./">Craft</a><a href="bases.html">Bases chères</a><a href="farming.html" aria-current="page">Farming</a></nav>
+    <p class="intro" id="maj"></p>
+  </div>
+</header>
+<nav class="jump" aria-label="Sections"><div class="scroll"><a href="#mecaniques">Mécaniques</a><a href="#plans">Combos</a><a href="#duos">Associations</a><a href="#stats">Stats de map</a><a href="#maitres">Maîtres</a><a href="#atlas">Atlas</a><a href="#sources">Sources</a></div></nav>
+<main>
+  <section class="band" id="mecaniques"><div class="wrap">
+    <h2>Les mécaniques, une par une</h2>
+    <p class="lead">Touche une mécanique pour voir comment la jouer, ce qu’elle rapporte, les mods de tablette et les nœuds à prendre.</p>
+    <div id="meca"></div>
+  </div></section>
+  <section class="band alt" id="plans"><div class="wrap">
+    <h2>Les combos qui rapportent</h2>
+    <p class="lead">Chaque combo donne tout le réglage : tablettes, Waystone, maître et nœuds. Les gains viennent d’essais publiés par des joueurs, avec des builds puissants. Attends-toi à moins au début. Quand un essai ne donne pas un mod, un passif ou un nœud, je l’ai complété d’après les textes du jeu.</p>
+    <div id="planlist"></div>
+  </div></section>
+  <section class="band" id="duos"><div class="wrap">
+    <h2>Qu’est-ce qui va avec quoi ?</h2>
+    <label class="field short" for="duo">Montre-moi ce qui va avec<select id="duo"></select></label>
+    <ul class="duos" id="duolist" aria-live="polite"></ul>
+  </div></section>
+  <section class="band alt" id="stats"><div class="wrap">
+    <h2>Les pourcentages à viser sur ta map</h2>
+    <p class="lead">Une Waystone de haut tier porte 6 modificateurs, 3 préfixes et 3 suffixes. Chacun ajoute un danger et un bonus. Le maximum indiqué additionne les 6 meilleurs mods.</p>
+    <div id="slots"></div><div id="statlist"></div><h3>Que privilégier selon la mécanique</h3><ul class="prio" id="prio"></ul>
+    <h3>Préfixes de tablette utiles partout</h3><ul class="duos" id="pretab"></ul>
+  </div></section>
+  <section class="band" id="maitres"><div class="wrap">
+    <h2>Quel maître pour cette map ?</h2>
+    <p class="lead">Un seul maître est actif, avec 4 passifs au plus. Tu peux en changer gratuitement avant chaque map.</p>
+    <label class="field short" for="cas">Ma map ou mon but<select id="cas"></select></label>
+    <div id="casout" aria-live="polite"></div>
+    <h3>Tous les passifs</h3><div id="boards"></div>
+  </div></section>
+  <section class="band alt" id="atlas"><div class="wrap">
+    <h2>Les gros nœuds de l’arbre d’atlas</h2>
+    <p class="lead">L’arbre principal a 75 points. Chaque mécanique de ligue a aussi son propre arbre, avec ses propres points.</p>
+    <p class="verdict mid small">Un point placé ne se récupère pas. Seuls les nœuds « Choix » peuvent changer d’option.</p>
+    <div id="tree"></div>
+    <h3>Les biomes</h3><p class="lead">Prends l’Adept du biome qui contient ta mécanique. Les Masteries demandent le Burning Monolith.</p><ul class="duos" id="biomes"></ul>
+  </div></section>
+  <section class="band" id="sources"><div class="wrap">
+    <h2>D’où viennent ces informations</h2>
+    <p>Les effets des nœuds, des tablettes et des Waystones viennent des textes du jeu, lus sur poe2db. Les passifs des maîtres viennent de deux guides qui concordent. Les gains viennent d’essais publiés en version 1.0.</p>
+    <p>Aucun relevé fiable n’existe encore en 1.0 pour les combos marqués « non mesuré ». Les prix sont ceux du jour.</p>
+    <ul class="srcs" id="srcs"></ul>
+  </div></section>
+  <section class="band alt" id="retour"></section>
+</main>
+<footer class="band"><div class="wrap">Textes du jeu : <a href="https://poe2db.tw/us/">poe2db.tw</a> (adaptés et traduits sous <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>). Prix : <a href="https://poe.ninja/poe2/economy">poe.ninja</a>. Outil de fan, sans lien avec Grinding Gear Games.</div></footer>
+<script src="memory.js"></script><script src="feedback.js"></script><script src="farm-data.js"></script><script src="farm.js"></script>
+</body>
+</html>

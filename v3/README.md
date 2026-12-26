@@ -13,6 +13,7 @@ Le stockage du navigateur est séparé de la version 1 (`atelier-poe2-v3`, `-cra
 
 ## Onglet « Bases chères »
 
+- `farming.html`, `farm.js` et `farm-data.js` : onglet Farming. Tout le contenu (textes, chiffres, sources, date, version du jeu) est dans `farm-data.js` et se met à jour à la main.
 - `bases.html` et `bases.js` : page séparée, avec son propre état (`atelier-poe2-v3-bases`). Elle ne touche au craft en cours que par le lien « Ouvrir ce craft » (`#c=…`).
 - `magic.js` : affixes recherchés, couples préfixe + suffixe, objet Rare conseillé. `item.js` : lecture d'un objet collé et liens de trade, partagés avec la page de craft.
 - `data/magic.json` : trois couples par type d'objet, produit par `node v3/tools/build_magic.js`, relancé chaque jour par `prices.yml`.

@@ -3,7 +3,7 @@
 Ce document liste ce que fait l'application et chaque mise à jour. Il est complété à chaque publication.
 
 - Application : [version 3](https://kevinurbain.github.io/atelier-craft-poe2/v3/) (en cours), [version 2](https://kevinurbain.github.io/atelier-craft-poe2/v2/) et [version 1](https://kevinurbain.github.io/atelier-craft-poe2/) (figées)
-- Version actuelle : **3.8**
+- Version actuelle : **3.9**
 - Retours des utilisateurs : [retours/retours.txt](retours/retours.txt)
 - Détails techniques : [README](README.md), [v3/README](v3/README.md)
 
@@ -49,6 +49,16 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 | Test d'une base trouvée : qualité, chances, prix maximal à payer | 2.2 |
 | Bases testées gardées dans le navigateur | 3.4 |
 
+### Onglet Farming
+| Fonctionnalité | Depuis |
+|---|---|
+| Fiche de chaque mécanique : principe, étapes, butin, mods de tablette, nœuds | 3.9 |
+| Combos complets avec tablettes, Waystone, maître, nœuds et gain publié | 3.9 |
+| Associations entre mécaniques, filtrables | 3.9 |
+| Pourcentages à viser sur les maps, et mods qui les donnent | 3.9 |
+| Choix du maître selon la map, et liste de tous les passifs | 3.9 |
+| Nœuds principaux de l'arbre d'atlas et biomes | 3.9 |
+
 ### Partout
 | Fonctionnalité | Depuis |
 |---|---|
@@ -57,6 +67,9 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 | Formulaire « Signaler un problème », avec GitHub ou sans compte par Google Form | 3.4, Google en 3.5 |
 
 ## Historique des mises à jour
+
+### 3.9 · 26/12/2026 · mineur
+- Ajout : onglet « Farming », séparé du craft : mécaniques de la ligue, combos, associations, pourcentages des maps, maîtres et arbre d'atlas. Contenu relevé pour la version 1.0.1 du jeu, à revoir à chaque patch ou nouvelle ligue.
 
 ### 3.8 · 25/12/2026 · mineur
 - Correction : avec une base Magic ou un objet Rare en départ, la recette pouvait commencer par un Orb of Transmutation, comme pour une base blanche. Elle part maintenant toujours de l'objet indiqué.
