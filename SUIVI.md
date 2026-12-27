@@ -2,45 +2,33 @@
 
 Ce document liste ce que fait l'application et chaque mise à jour. Il est complété à chaque publication.
 
-- Application : [version 3](https://kevinurbain.github.io/atelier-craft-poe2/v3/) (en cours), [version 2](https://kevinurbain.github.io/atelier-craft-poe2/v2/) et [version 1](https://kevinurbain.github.io/atelier-craft-poe2/) (figées)
-- Version actuelle : **3.10**
+- Application : [version 4](https://kevinurbain.github.io/atelier-craft-poe2/v4/) (en cours), [version 3](https://kevinurbain.github.io/atelier-craft-poe2/v3/), [version 2](https://kevinurbain.github.io/atelier-craft-poe2/v2/) et [version 1](https://kevinurbain.github.io/atelier-craft-poe2/) (figées)
+- Version actuelle : **4.0**
 - Retours des utilisateurs : [retours/retours.txt](retours/retours.txt)
-- Détails techniques : [README](README.md), [v3/README](v3/README.md)
+- Détails techniques : [README](README.md), [v4/README](v4/README.md), [v3/README](v3/README.md)
 
 ## Règle de numérotation
 
 - **Majeur** (3.0, 4.0) : nouvelle version dans son propre dossier. L'ancienne reste en ligne, sans changement.
 - **Mineur** (3.1, 3.2) : fonctionnalité, correction ou texte modifié dans la version en cours.
 
-À chaque publication : ajouter une entrée dans l'historique, mettre à jour la liste des fonctionnalités, et changer `VERSION` dans `v3/feedback.js`.
+À chaque publication : ajouter une entrée dans l'historique, mettre à jour la liste des fonctionnalités, et changer `VERSION` dans `v4/feedback.js`.
 
-## Fonctionnalités actuelles (version 3)
+## Fonctionnalités actuelles (version 4)
 
 ### Onglet Craft
 | Fonctionnalité | Depuis |
 |---|---|
-| Recherche d'une base par nom, type et item level | 1.0 |
-| Versions fortes proposées pour chaque base, selon les affixes recherchés | 1.0 |
-| Choix des affixes et des tiers visés, dans des menus déroulants | 1.0, menus en 3.0 |
-| Recette étape par étape, avec chances, coût et marche à suivre en cas d'échec | 1.0 |
-| Point de départ au choix : base blanche, base Magic ou objet Rare | 3.6 |
-| Coût réel pour finir l'objet de départ, comparé à une base blanche, avec un bouton pour passer d'une recette à l'autre | 3.8 |
-| Parcours numéroté : départ, objectif, recette, suivi | 3.7 |
-| Suivi (étape 4) : saisie des affixes obtenus, prochaine action conseillée, alerte quand l'objet est presque impossible à sauver | 1.0 |
-| Lecture d'un objet copié depuis le jeu | 1.0 |
-| Valeur estimée de l'objet | 1.0 |
-| Choix des méthodes de craft autorisées et prix modifiables | 1.0 |
-| Prix des currencies actualisés chaque jour depuis poe.ninja | 1.1 |
-| Craft recherché (affixes exacts) ou craft souple (plusieurs résultats acceptés) | 2.0 |
-| Budget, risque et chances de réussite | 2.0 |
-| Comparaison des méthodes : la moins chère, le moins de bases, la plus simple | 2.0 |
-| Rentabilité et prix maximal d'une base déjà commencée | 2.0 |
-| Finitions risquées : Vaal Orb et Omen of Sanctification | 2.0 |
-| Crafts enregistrés, suivi des dépenses, partage par lien | 2.0 |
-| Désécration expliquée comme étape ou comme plan B | 2.1, réécrite en 3.1 |
-| « Acheter ou crafter ? » d'après un prix vu sur le trade | 3.3 |
-| Recherches récentes gardées automatiquement | 3.4 |
-| Sauvegarde et restauration dans un fichier | 3.4 |
+| Objet collé depuis le jeu, base cherchée par nom, ou affixes ajoutés à la main | 4.0 |
+| Importance de chaque affixe présent : essentiel, utile, tier trop bas ou peu utile, avec ton avis en plus | 4.0 |
+| Prochains affixes idéaux selon le style de l'objet, remplaçables un par un | 4.0 |
+| Jusqu'à 3 solutions pour la prochaine orbe ou Essence : chance d'avoir un affixe utile, risque de perte, prix, coût moyen | 4.0 |
+| Saisie du résultat, puis nouvelles solutions ; annulation possible | 4.0 |
+| Avertissement quand il vaut mieux repartir d'une base blanche | 4.0 |
+| Paliers jusqu'à l'objet optimal, avec le coût moyen de chacun | 4.0 |
+| Objets récents gardés dans le navigateur | 4.0 |
+
+L'ancien onglet Craft (objet à composer, recette complète, estimation de vente, crafts enregistrés et fichier de sauvegarde) reste dans la version 3.
 
 ### Onglet Bases chères
 | Fonctionnalité | Depuis |
@@ -78,6 +66,14 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 | Formulaire « Signaler un problème », avec GitHub ou sans compte par Google Form | 3.4, Google en 3.5 |
 
 ## Historique des mises à jour
+
+### 4.0 · 27/12/2026 · majeur
+- Nouvelle version dans `v4/`, avec un onglet Craft refait : on part de l'objet du joueur. L'app juge les affixes présents, propose les prochains affixes idéaux, puis les orbes ou Essences à utiliser, avec leur vraie chance. Après chaque tirage, tout se met à jour.
+- Paliers jusqu'à l'objet optimal, avec le coût moyen de chacun.
+- Avertissement quand il vaut mieux repartir d'une base blanche.
+- Retirés de l'onglet Craft : objet visé à composer soi-même, longue recette, estimation de vente. Ils restent dans la version 3, qui ne change pas.
+- Simulateur : l'Essence of Enhancement est reconnue quand la défense de la base est un affixe voulu.
+- Les onglets Simulateur, Bases chères et Farming sont repris.
 
 ### 3.10 · 26/12/2026 · mineur
 - Ajout : onglet « Simulateur », avec le calcul des chances de chaque orbe. L'onglet Craft ne change pas. Forgemarks, Bloodvials et Vaal Orb ne sont pas encore simulés.

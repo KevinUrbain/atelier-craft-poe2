@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Craft, Atelier de craft PoE2</title>
+<meta name="description" content="Colle ton objet Path of Exile 2 : l’app juge ses affixes, propose les prochains et les orbes à utiliser, avec les vraies chances.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Marcellus&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="craft">
+<header class="band top">
+  <div class="wrap">
+    <h1>Atelier de craft PoE2</h1>
+    <p class="ver">Version <span data-version>3</span>. <a href="https://github.com/KevinUrbain/atelier-craft-poe2/blob/main/SUIVI.md">Nouveautés</a>. Anciennes versions : <a href="../v3/">version 3</a>, <a href="../v2/">version 2</a>, <a href="../">version 1</a></p>
+    <nav class="tabs" aria-label="Outils"><a href="./" aria-current="page">Craft</a><a href="simulateur.html">Simulateur</a><a href="bases.html">Bases chères</a><a href="farming.html">Farming</a></nav>
+    <div class="finder">
+      <label class="grow">Chercher une base<input id="q" type="search" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="results" placeholder="Nom de la base, par exemple Fanatic Bow"></label>
+      <label class="num">Item level<input id="ilvl" type="number" min="1" max="100" inputmode="numeric"></label>
+      <label class="num">Base blanche (Exalted)<input id="basecost" type="number" min="0" step="any" inputmode="decimal"></label>
+      <div id="results" role="listbox" aria-label="Bases trouvées" hidden></div>
+    </div>
+  </div>
+</header>
+<main>
+  <section class="band" id="objet"><div class="wrap two">
+    <div>
+      <h2>1. Mon objet</h2>
+      <details id="pastebox" class="fold"><summary><b>Coller mon objet</b><small>Texte copié en jeu avec Ctrl+Alt+C</small></summary><div class="in">
+        <textarea id="paste" rows="6" aria-label="Texte de l’objet" placeholder="Le jeu doit être en anglais"></textarea><div class="outs"><button id="readpaste" type="button" class="main">Lire l’objet</button></div><p id="pastemsg" role="status"></p></div></details>
+      <article id="it" class="item r0"></article>
+      <div class="outs" id="tools"></div>
+    </div>
+    <div>
+      <h2>2. Les affixes idéaux</h2>
+      <div id="ideal"></div>
+    </div>
+  </div></section>
+  <section class="band alt" id="suite"><div class="wrap">
+    <h2>3. Prochaine orbe</h2>
+    <div id="next" aria-live="polite"></div>
+  </div></section>
+  <section class="band" id="paliers"><div class="wrap">
+    <h2>4. Jusqu’à l’objet optimal</h2>
+    <p class="lead">Coût moyen pour finir en partant de ton objet, bases de remplacement comprises. Choisis le palier que l’app doit viser.</p>
+    <div id="levels"></div>
+    <div id="recents"></div>
+  </div></section>
+  <section class="band alt" id="retour"></section>
+</main>
+<footer class="band"><div class="wrap">Données : <a href="https://poe2db.tw/us/">poe2db.tw</a> (bases, affixes, poids, adaptés sous <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>) et <a href="https://poe.ninja/poe2/economy">poe.ninja</a> (prix). Identifiants des filtres de trade issus de <a href="https://www.npmjs.com/package/exile-mcp">exile-mcp</a> (licence MIT). Outil de fan, sans lien avec Grinding Gear Games.</div></footer>
+<script src="engine.js"></script><script src="emu.js"></script><script src="worker.js"></script><script src="demand.js"></script><script src="magic.js"></script><script src="advice.js"></script><script src="item.js"></script><script src="memory.js"></script><script src="feedback.js"></script><script src="craft.js"></script>
+</body>
+</html>
