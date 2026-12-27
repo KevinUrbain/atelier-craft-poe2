@@ -63,7 +63,7 @@
     const n = it.a.length, room = s => count(c, it, s) < c.max, free = it.a.filter(e => !e.fr), no = t => ({ no: t }), T = o.type;
     const drop = l => l.map(e => [1 / l.length, { r: it.r, a: it.a.filter(x => x !== e) }]), of = s => free.filter(e => M(c, e).s === s);
     if (T === 'transmute') return it.r ? no('Il faut un objet Normal') : { pre: [[1, { r: 1, a: [] }]], add: { n: 1, F: o.F } };
-    if (T === 'alchemy') return it.r ? no('Il faut un objet Normal') : { pre: [[1, { r: 2, a: [] }]], add: { n: 4, F: 0 } };
+    if (T === 'alchemy') return it.r === 2 ? no('Il faut un objet Normal ou Magic') : { pre: [[1, { r: 2, a: [] }]], add: { n: 4, F: 0 } };
     if (T === 'divine') return n ? { pre: [[1, it]], divine: 1 } : no('L’objet n’a pas d’affixe');
     if (T === 'augment') return it.r !== 1 ? no('Il faut un objet Magic') : n >= 2 ? no('Les 2 emplacements sont pris') : { pre: [[1, it]], add: { n: 1, F: o.F } };
     if (T === 'regal') return it.r !== 1 ? no('Il faut un objet Magic') : { pre: [[1, { ...it, r: 2 }]], add: { n: 1, F: o.F, side } };

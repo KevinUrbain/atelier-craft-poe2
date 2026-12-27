@@ -3,7 +3,7 @@
 Ce document liste ce que fait l'application et chaque mise à jour. Il est complété à chaque publication.
 
 - Application : [version 4](https://kevinurbain.github.io/atelier-craft-poe2/v4/) (en cours), [version 3](https://kevinurbain.github.io/atelier-craft-poe2/v3/), [version 2](https://kevinurbain.github.io/atelier-craft-poe2/v2/) et [version 1](https://kevinurbain.github.io/atelier-craft-poe2/) (figées)
-- Version actuelle : **4.0**
+- Version actuelle : **4.1**
 - Retours des utilisateurs : [retours/retours.txt](retours/retours.txt)
 - Détails techniques : [README](README.md), [v4/README](v4/README.md), [v3/README](v3/README.md)
 
@@ -25,6 +25,8 @@ Ce document liste ce que fait l'application et chaque mise à jour. Il est compl
 | Jusqu'à 3 solutions pour la prochaine orbe ou Essence : chance d'avoir un affixe utile, risque de perte, prix, coût moyen | 4.0 |
 | Saisie du résultat, puis nouvelles solutions ; annulation possible | 4.0 |
 | Avertissement quand il vaut mieux repartir d'une base blanche | 4.0 |
+| Description de chaque orbe, Essence, Omen, os et Catalyst, au survol ou au toucher (aussi dans les autres onglets) | 4.1 |
+| « Objet terminé, garde-le » quand l'objet est plein et déjà bon ; tentatives risquées dans une partie fermée | 4.1 |
 | Paliers jusqu'à l'objet optimal, avec le coût moyen de chacun | 4.0 |
 | Objets récents gardés dans le navigateur | 4.0 |
 
@@ -66,6 +68,13 @@ L'ancien onglet Craft (objet à composer, recette complète, estimation de vente
 | Formulaire « Signaler un problème », avec GitHub ou sans compte par Google Form | 3.4, Google en 3.5 |
 
 ## Historique des mises à jour
+
+### 4.1 · 27/12/2026 · mineur
+- Ajout : description de chaque objet de craft au survol de la souris, ou en touchant son nom ou son « i » sur téléphone. Elle dit l'effet, ce qu'on perd, la condition, les règles que le jeu n'écrit pas sur l'objet, et le texte du jeu.
+- Changement : un objet plein avec au plus un affixe sans intérêt affiche « Objet terminé, garde-le ». Les orbes possibles passent dans « Tenter mieux (risqué) », fermé au départ, avec les affixes qu'on peut perdre.
+- Changement : une désécration qui commence par retirer un affixe n'est plus conseillée ; elle va aussi dans « Tenter mieux (risqué) ».
+- Changement : chaque méthode dit en une phrase ce qu'elle retire et ce qu'elle ajoute sur cet objet.
+- Correction, Simulateur : l'Orb of Alchemy s'utilise aussi sur un objet Magic, dont elle efface les affixes.
 
 ### 4.0 · 27/12/2026 · majeur
 - Nouvelle version dans `v4/`, avec un onglet Craft refait : on part de l'objet du joueur. L'app juge les affixes présents, propose les prochains affixes idéaux, puis les orbes ou Essences à utiliser, avec leur vraie chance. Après chaque tirage, tout se met à jour.

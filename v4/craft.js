@@ -1,7 +1,7 @@
 /* Page « Craft », version 4 : on part de l'objet du joueur. L'app juge ses affixes, propose les affixes idéaux,
    puis les prochaines orbes ; le joueur indique ce qu'il a obtenu et tout se met à jour. */
 {
-const $ = i => document.getElementById(i), E = PoeEngine, D = PoeDemand, M = PoeMagic, A = PoeAdvice, I = PoeItem, U = PoeEmu, Mem = PoeMemory;
+const $ = i => document.getElementById(i), E = PoeEngine, D = PoeDemand, M = PoeMagic, A = PoeAdvice, I = PoeItem, U = PoeEmu, Tip = PoeDescribe, Mem = PoeMemory;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (v, d) => v.toLocaleString('fr-FR', { maximumFractionDigits: d });
 const KEY = 'atelier-poe2-v4', files = {}, SIDE = { p: 'Préfixe', s: 'Suffixe' };
@@ -26,6 +26,7 @@ function lane() {
   start();
   return { job: m => new Promise(res => { m.id = ++jid; if (w) { wait.set(m.id, { res, m }); w.postMessage(m); } else setTimeout(() => { let r; try { r = PoeJob(m); } catch { r = { ok: false }; } res(r); }, 20); }), clear: () => { if (wait.size && w) { wait.clear(); start(); } } };
 }
+Tip.context = () => ({ mods, cls });
 const L1 = lane(), L2 = lane();
 
 /* ---------- choix de la base ---------- */
@@ -89,26 +90,55 @@ function renderItem() {
   return junk;
 }
 function renderIdeal() {
-  const list = ['p', 's'].flatMap(s => V.ideal[s]), best = sols?.list?.[0], O = best && U.odds(ctx, emu(), actOf(best.mats), wantOf(list)), taken = s => V.items.filter((x, i) => x.s === s && !A.KEEP[V.rates[i]]).length;
-  const n = V.kept.length, bad = V.items.length - n, sum = !V.items.length ? 'Ta base est vierge. Voici ce qu’il faut chercher en premier.' : `${n ? `${n} affixe${n > 1 ? 's' : ''} à garder` : 'Aucun affixe à garder'}${bad ? `, ${bad} qui ${bad > 1 ? 'prennent' : 'prend'} une place pour rien` : ''}. ${list.length ? 'Voici les meilleurs pour compléter.' : 'Rien à ajouter.'}`;
+  const end = finished(), list = ['p', 's'].flatMap(s => V.ideal[s]), best = sols?.list?.[0], O = best && U.odds(ctx, emu(), actOf(best.mats), wantOf(list)), taken = s => V.items.filter((x, i) => x.s === s && !A.KEEP[V.rates[i]]).length;
+  const n = V.kept.length, bad = V.items.length - n, sum = !V.items.length ? 'Ta base est vierge. Voici ce qu’il faut chercher en premier.' : `${n ? `${n} affixe${n > 1 ? 's' : ''} à garder` : 'Aucun affixe à garder'}${bad ? `, ${bad} qui ${bad > 1 ? 'prennent' : 'prend'} une place pour rien` : ''}. ${end ? list.length ? 'Ton objet est terminé. Pour être optimal, il lui manque seulement ceci.' : 'Ton objet est terminé.' : list.length ? 'Voici les meilleurs pour compléter.' : 'Rien à ajouter.'}`;
   $('ideal').innerHTML = `<p class="lead">${sum}</p>${profils.length > 1 ? `<label class="field short">Style de l’objet<select id="style"><option value="">Choisi par l’app : ${esc(profils[A.style(V.items, profils)].name)}</option>${profils.map((p, i) => `<option value="${i}"${st.style === i ? ' selected' : ''}>${esc(p.name)}, ${esc(p.desc.toLowerCase())}</option>`).join('')}</select></label>` : ''}
   <ul class="goals">${list.map((x, i) => `<li class="${x.g.s} ${KC(x.g)}"><b>${esc(x.g.g)}</b><small>${SIDE[x.g.s]}, T${x.tier + 1}${x.tier ? ' ou mieux' : ''} : ${esc(I.values(x.g.tiers[x.tier].t))}</small><strong>${O?.each?.[i] != null && O.adds ? `<span class="${tone(O.each[i])}">${pct(O.each[i])}</span><small>prochaine orbe</small>` : ''}</strong><button type="button" class="x" data-skip="${esc(x.g.id)}" aria-label="Remplacer ${esc(x.g.g)}">✕</button></li>`).join('')}</ul>
-  ${['p', 's'].filter(s => taken(s) && V.ideal[s].length > max() - V.items.filter(x => x.s === s).length).map(s => `<p class="mid">${taken(s)} ${SIDE[s].toLowerCase()}${taken(s) > 1 ? 's' : ''} sans intérêt : il faudra ${taken(s) > 1 ? 'les' : 'le'} remplacer pour avoir tous ces ${SIDE[s].toLowerCase()}s.</p>`).join('')}
+  ${['p', 's'].filter(s => !end && taken(s) && V.ideal[s].length > max() - V.items.filter(x => x.s === s).length).map(s => `<p class="mid">${taken(s)} ${SIDE[s].toLowerCase()}${taken(s) > 1 ? 's' : ''} sans intérêt : il faudra ${taken(s) > 1 ? 'les' : 'le'} remplacer pour avoir tous ces ${SIDE[s].toLowerCase()}s.</p>`).join('')}
   <p class="dim">La croix remplace un affixe qui ne sert pas à ton personnage.${st.skip.length ? ' <button type="button" class="ghost" id="unskip">Remettre les affixes écartés</button>' : ''} Le classement vient de guides de la 1.0, pas de ventes réelles.</p>`;
 }
 const WHY = { best: 'Conseillé', plain: 'Sans omen', chance: 'Plus de chances à ce tirage', other: 'Autre méthode' };
 const NAME = n => max() === 2 ? { 2: 'Jewel correct', 3: 'Bon Jewel', 4: 'Jewel optimal' }[n] : { 3: 'Objet correct', 4: 'Bon objet', 5: 'Très bon objet', 6: 'Objet optimal' }[n];
-const matsText = m => Object.entries(m).map(([n, q]) => `<span class="mat">${q > 1 ? q + ' × ' : ''}${esc(n)}</span>`).join('');
-const EFFECT = { transmute: 'Ajoute un premier affixe.', augment: 'Ajoute un deuxième affixe.', alchemy: 'Ajoute 4 affixes d’un coup.', regal: 'Passe l’objet en Rare et ajoute un affixe.', essence: 'Passe l’objet en Rare et ajoute l’affixe de l’Essence.', exalt: 'Ajoute un affixe.', catalyse: 'Ajoute un affixe, en favorisant un type de stat.', annul: 'Retire un affixe au hasard.', chaos: 'Remplace un affixe par un autre.', pessence: 'Retire un affixe et ajoute celui de l’Essence.', fracture: 'Fixe un affixe au hasard : il ne pourra plus disparaître.', desecrate: 'Révèle 3 affixes, tu en choisis un.' };
+const matsText = m => Object.entries(m).map(([n, q]) => `<span class="mat">${q > 1 ? q + ' × ' : ''}${Tip.name(n)}</span>`).join('');
+/* Ce que la méthode retire et ajoute sur cet objet précis, en une phrase. */
+function effect(a) {
+  const { P, gone, no } = steps(a); if (no) return `${esc(no)}.`; const om = Object.keys(a.mats), has = x => om.some(n => n.includes(x)), only = has('Sinistral') ? 'préfixe' : has('Dextral') ? 'suffixe' : 'affixe', out = [...new Set(gone.map(i => SIDE[V.items[i].s].toLowerCase()))], one = `un ${out.length === 1 ? out[0] : 'affixe'} au hasard`, got = P.give && (P.give.length > 1 ? 'un affixe de l’Essence' : P.give[0].t);
+  if (a.type === 'desecrate') return risky(a) ? `Retire d’abord ${one}, puis te montre 3 ${only}s : tu en gardes un.` : `Te montre 3 ${only}s : tu en gardes un. Ne retire rien, car il reste une place.`;
+  if (a.type === 'annul') return has('of Light') ? 'Retire l’affixe Desecrated, sans rien ajouter.' : `Retire ${one}, sans rien ajouter.`;
+  if (a.type === 'chaos') return `Retire ${has('Whittling') ? 'l’affixe de plus petit niveau' : one}, puis ajoute un affixe au hasard.`;
+  if (a.type === 'pessence') return `Retire ${one}, puis ajoute ${got}.`;
+  if (a.type === 'fracture') return 'Fixe un affixe au hasard : il ne pourra plus partir. Ne retire et n’ajoute rien.';
+  if (a.type === 'essence') return `Rend l’objet Rare et ajoute ${got}. Ne retire rien.`;
+  const n = P.add?.n || 1; return `${{ transmute: 'Rend l’objet Magic et ajoute', regal: 'Rend l’objet Rare et ajoute', alchemy: 'Rend l’objet Rare et ajoute' }[a.type] || 'Ajoute'} ${n > 1 ? n : 'un'} ${only}${n > 1 ? 's' : ''} au hasard${a.type === 'catalyse' ? ', en favorisant un type de stat' : ''}. Ne retire rien.`;
+}
+/* Une désécration qui commence par retirer un affixe : toutes les places utiles sont prises. */
+const risky = a => a.type === 'desecrate' && steps(a).gone?.length > 0;
+/* Objet plein avec au plus un affixe sans intérêt : le modifier fait surtout perdre. */
+const finished = () => st.r === 2 && V.items.length === 2 * max() && V.kept.length >= 2 * max() - 1;
 function renderNext() {
   const box = $('next'), S = sols, said = note ? `<p><b>${esc(note)}</b></p>` : ''; box.classList.toggle('busy', S === 'wait');
-  if (!V.level) { const full = V.kept.length >= 2 * max(); box.innerHTML = `<p class="verdict ${full ? 'good' : 'mid'}">${full ? 'Objet optimal : arrête-toi là.' : 'Aucun autre affixe idéal à cet item level.'}</p><p>${full ? 'Tous ses emplacements portent un affixe utile. Un Divine Orb peut encore relancer les valeurs.' : 'Change le style de l’objet ou remets les affixes écartés pour continuer.'}</p>`; return; }
+  const end = finished(), folded = [...box.querySelectorAll('details[open]')].length > 0;
+  if (end) {
+    const n = V.kept.length, all = 2 * max(), top = `${said}<p class="verdict good">Objet terminé, garde-le</p><p>Ses ${all} places sont prises et ${n === all ? 'tous ses affixes sont utiles' : `${n} affixes sur ${all} sont utiles`}. ${n === all ? '' : 'Continuer risque surtout de lui faire perdre un bon affixe. '}${Tip.name('Divine Orb', 'Un Divine Orb')} peut relancer les valeurs, sans changer les affixes : une bonne valeur peut baisser.</p>`;
+    const ok = V.level && S !== 'wait' && S?.ok && S.list?.length; box.innerHTML = top + (V.level && (S === 'wait' || !S) ? '<p class="dim">Calcul des tentatives possibles en cours.</p>' : ok ? risk(S.list.map((a, i) => i), `Pour passer au palier « ${NAME(V.level.n)} », ${V.level.n} affixes utiles, il faut ${money(S.x)} en moyenne, en comptant les objets perdus. Tu as ${pct(S.save)} de chances d’y arriver sans perdre celui-ci.`, folded) : ''); return;
+  }
+  if (!V.level) { box.innerHTML = `${said}<p class="verdict mid">Aucun autre affixe idéal à cet item level.</p><p>Change le style de l’objet ou remets les affixes écartés pour continuer.</p>`; return; }
   if (S === 'wait' || !S) { box.innerHTML = `${said}<p>Calcul des solutions en cours, quelques secondes.</p>`; return; }
   if (!S.ok || S.done || !S.list?.length) { box.innerHTML = `<p class="verdict bad">Arrête cet objet</p><p>Aucune orbe ne permet d’atteindre ce palier depuis cet état. Repars d’une base blanche ou choisis un autre palier.</p>`; return; }
   const warn = S.cheaper && st.mods.length ? `<div class="panel"><p class="verdict bad">Mieux vaut repartir d’une base blanche</p><p>Cet objet a trop peu de chances d’aboutir : une orbe de plus dessus coûterait plus qu’elle ne rapporte. Depuis une base blanche, ce palier demande <b>${money(S.blank)}</b> en moyenne.</p><button type="button" class="main" data-go="blank">Repartir d’une base blanche</button></div>` : st.mods.length && S.blank - S.x < .1 * S.blank ? `<p class="mid">Cet objet ne t’avance presque pas : finir coûte ${money(S.x)} en moyenne, contre ${money(S.blank)} depuis une base blanche.</p>` : '';
-  const act = emu(), W = wantOf(A.goal(V.kept, V.ideal, ...S.split, st.ilvl).list);   // chances exactes, les mêmes que dans le Simulateur
-  for (const a of S.list) { const O = U.odds(ctx, act, actOf(a.mats), W); if (!O.no) { a.gain = O.fracture ?? O.gain; a.lost = O.loss; } }
-  box.innerHTML = `${said}<p class="lead">Palier visé : <b>${NAME(V.level.n)}</b>, ${V.level.n} affixes utiles. ${S.cheaper && st.mods.length ? '' : st.mods.length ? `Tu as ${pct(S.save)} de chances d’y arriver sans jeter cet objet.` : `Il faut environ ${nf(Math.max(1, S.bases), S.bases < 10 ? 1 : 0)} bases en moyenne.`}</p>${warn}<div class="sols">${S.list.map((a, i) => { const adds = !['annul', 'fracture'].includes(a.type); return `<article class="sol ${i || warn && S.cheaper ? '' : 'best'}"><span class="why">${!i && S.cheaper && st.mods.length ? 'Si tu continues quand même' : WHY[a.why]}</span><div class="mats">${matsText(a.mats)}</div><p>${EFFECT[a.type]}</p><dl>${adds ? `<dt>Chance d’avoir un affixe utile</dt><dd class="${tone(a.gain)}">${one(a.gain)}</dd>` : a.type === 'fracture' ? `<dt>Chance de fixer un affixe utile</dt><dd class="${tone(a.gain)}">${one(a.gain)}</dd>` : ''}${a.lost > 1e-6 ? `<dt>Risque de perdre un affixe utile</dt><dd class="bad">${one(a.lost)}</dd>` : ''}<dt>Prix de ce tirage</dt><dd>${money(a.cost)}</dd><dt>Coût moyen jusqu’au palier</dt><dd>${money(a.x + (st.mods.length ? 0 : st.baseEx / idx.rates.exalted))}</dd></dl>${open === i ? form(a) : `<button type="button" class="${i || S.cheaper && st.mods.length ? '' : 'main'}" data-use="${i}">J’ai utilisé cette orbe</button>`}</article>`; }).join('')}</div>`;
+  const L = S.list.map((a, i) => i), safe = L.filter(i => !risky(S.list[i])), bad = L.filter(i => risky(S.list[i]));
+  box.innerHTML = `${said}<p class="lead">Palier visé : <b>${NAME(V.level.n)}</b>, ${V.level.n} affixes utiles. ${S.cheaper && st.mods.length ? '' : st.mods.length ? `Tu as ${pct(S.save)} de chances d’y arriver sans jeter cet objet.` : `Il faut environ ${nf(Math.max(1, S.bases), S.bases < 10 ? 1 : 0)} bases en moyenne.`}</p>${warn}${cards(safe, warn && S.cheaper, true)}${safe.length ? '' : '<p>Toutes les places utiles sont prises : il ne reste que des tentatives qui retirent d’abord un affixe.</p>'}${bad.length ? risk(bad, 'Toutes les places utiles sont prises : ces méthodes retirent d’abord un affixe au hasard.', folded || open != null && bad.includes(open)) : ''}<p class="dim">Survole ou touche le nom d’une orbe pour lire ce qu’elle fait.</p>`;
+}
+/* Tentatives qui peuvent abîmer l'objet, dans une partie fermée. */
+const risk = (l, intro, opened) => `<details class="fold risk"${opened || l.includes(open) ? ' open' : ''}><summary><b>Tenter mieux (risqué)</b><small>Tu peux perdre un bon affixe</small></summary><div class="in"><p>${intro}</p>${cards(l, true, false)}<p class="dim">Survole ou touche le nom d’une orbe pour lire ce qu’elle fait.</p></div></details>`;
+/* l : rangs des solutions à montrer. best : la première est mise en avant. */
+function cards(l, off, best) {
+  const S = sols, act = emu(), W = wantOf(A.goal(V.kept, V.ideal, ...S.split, st.ilvl).list);   // chances exactes, les mêmes que dans le Simulateur
+  return l.length ? `<div class="sols">${l.map((i, k) => {
+    const a = S.list[i], O = U.odds(ctx, act, actOf(a.mats), W); if (!O.no) { a.gain = O.fracture ?? O.gain; a.lost = O.loss; }
+    const adds = !['annul', 'fracture'].includes(a.type), main = best && !k, held = main && S.cheaper && st.mods.length, lose = (steps(a).gone || []).filter(g => A.KEEP[V.rates[g]]).map(g => V.items[g].g.tiers[V.items[g].tier].t), why = main ? held ? 'Si tu continues quand même' : WHY.best : best || a.why !== 'best' ? WHY[a.why === 'best' ? 'other' : a.why] : 'La moins chère';
+    return `<article class="sol ${main && !off ? 'best' : ''}"><span class="why">${why}</span><div class="mats">${matsText(a.mats)}</div><p>${effect(a)}</p>${!best && lose.length ? `<p class="bad">Tu peux perdre : ${lose.map(esc).join(' ; ')}.</p>` : ''}<dl>${adds ? `<dt>Chance d’avoir un affixe utile</dt><dd class="${tone(a.gain)}">${one(a.gain)}</dd>` : a.type === 'fracture' ? `<dt>Chance de fixer un affixe utile</dt><dd class="${tone(a.gain)}">${one(a.gain)}</dd>` : ''}${a.lost > 1e-6 ? `<dt>Risque de perdre un affixe utile</dt><dd class="bad">${one(a.lost)}</dd>` : ''}<dt>Prix de ce tirage</dt><dd>${money(a.cost)}</dd><dt>Coût moyen jusqu’au palier</dt><dd>${money(a.x + (st.mods.length ? 0 : st.baseEx / idx.rates.exalted))}</dd></dl>${open === i ? form(a) : `<button type="button" class="${main && !held ? 'main' : ''}" data-use="${i}">J’ai utilisé cette orbe</button>`}</article>`;
+  }).join('')}</div>` : '';
 }
 /* Saisie du résultat : ce qui a disparu, puis ce qui est apparu. */
 const steps = a => { const it = emu(), P = U.plan(ctx, it, actOf(a.mats)); if (P.no) return P; const gone = [...new Set(P.pre.flatMap(([, x]) => it.a.filter(e => !x.a.some(y => y === e || y.fr && !e.fr && y.i === e.i && y.s === e.s)).map(e => it.a.indexOf(e))))]; return { P, gone: P.pre.some(([, x]) => x.a.length < it.a.length) ? gone : [], mayStay: P.pre.some(([, x]) => x.a.length === it.a.length), r: P.pre[0][1].r }; };

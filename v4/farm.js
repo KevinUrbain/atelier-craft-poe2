@@ -6,11 +6,11 @@
   const list = (l, tag = 'ul') => `<${tag}>${l.map(x => `<li>${esc(x)}</li>`).join('')}</${tag}>`, src = l => `<p class="dim from">Source : ${l.map(k => `<a href="${F.SRC[k][1]}" target="_blank" rel="noopener">${esc(F.SRC[k][0])}</a>`).join(', ')}.</p>`;
   const NODE = new Map([...F.ATLAS.flatMap(g => g.l.map(n => [n[0], n])), ...F.BIOMES.map(b => [b[1], [b[1], 'd', b[2] + ' en zone ' + b[0] + '.']]), ...F.BIOMES.map(b => [b[0] + ' Mastery', [0, 'm', `Choix : ${b[3].split(' : ')[1]}.`]])]);
   const nodes = l => `<ul class="nodes">${l.map(n => { const x = NODE.get(n); return `<li><b>${esc(n)}</b>${x ? ` <span class="dim">${esc(x[2])}</span>` : ''}</li>`; }).join('')}</ul>`;
-  const chips = l => `<p class="chips">${l.map(n => `<span class="chip">${esc(n)}</span>`).join('')}</p>`;
+  const chips = l => `<p class="chips">${l.map(n => `<span class="chip">${PoeDescribe.name(n)}</span>`).join('')}</p>`;
   const EFFECT = new Map(Object.values(F.MAITRES).flatMap(m => m.rang.flat())), passives = l => `<ol class="pass">${l.map(p => `<li><b>${esc(p)}</b> <span class="dim">${esc(EFFECT.get(p))}</span></li>`).join('')}</ol>`;
   let price = null;
   const money = d => d >= 1 ? `${nf(d, d < 10 ? 1 : 0)} div` : d * price.rates.chaos >= 1 ? `${nf(d * price.rates.chaos, 0)} chaos` : `${nf(d * price.rates.exalted, 1)} ex`;
-  const drops = l => l && l.length ? `<h4>À surveiller dans le loot</h4><p class="chips">${l.map(n => `<span class="chip">${esc(n)}${price && price.prices[n] && n !== 'Divine Orb' ? ` <b>${money(price.prices[n])}</b>` : ''}</span>`).join('')}</p>` : '';
+  const drops = l => l && l.length ? `<h4>À surveiller dans le loot</h4><p class="chips">${l.map(n => `<span class="chip">${PoeDescribe.name(n)}${price && price.prices[n] && n !== 'Divine Orb' ? ` <b>${money(price.prices[n])}</b>` : ''}</span>`).join('')}</p>` : '';
 
   function mechanics() {
     $('meca').innerHTML = F.MECA.map(m => {

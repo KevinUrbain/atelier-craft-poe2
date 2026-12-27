@@ -1,6 +1,6 @@
 /* Page « Simulateur » : le joueur clique des orbes sur un objet virtuel. Les règles et les chances viennent de emu.js. */
 {
-const $ = i => document.getElementById(i), E = PoeEngine, I = PoeItem, U = PoeEmu, Mem = PoeMemory;
+const $ = i => document.getElementById(i), E = PoeEngine, I = PoeItem, U = PoeEmu, Tip = PoeDescribe, Mem = PoeMemory;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (v, d) => v.toLocaleString('fr-FR', { maximumFractionDigits: d });
 const KEY = 'atelier-poe2-v3-sim', files = {}, SIDE = { p: 'Préfixe', s: 'Suffixe' };
@@ -19,6 +19,8 @@ const wants = () => st.want.map(w => { const g = G(w.g), t = g.tiers[w.tier]; re
 const save = () => Mem.put(KEY, { ...st, size: mods.length, log: st.log.slice(-200) });
 const act = () => st.sel && { n: st.sel.n, om: st.sel.om, cat: st.sel.cat };
 const actName = a => Object.entries(U.mats(a)).map(([n, q]) => (q > 1 ? q + ' × ' : '') + n).join(' + ');
+const actHtml = a => Object.entries(U.mats(a)).map(([n, q]) => (q > 1 ? q + ' × ' : '') + Tip.name(n)).join(' + ');
+Tip.context = () => ({ mods, cls });
 const price = a => U.cost(a, idx.prices), paid = v => isFinite(v) ? v : 0;
 const kcls = m => 'k-' + I.kind({ g: m.g || m.t })[0], tierTag = m => { const w = where.get(m); return w ? I.badge(w[1]) : m.k === 'e' ? '<span class="tag">Essence</span>' : ''; };
 const text = e => e.v || U.M(ctx, e).t;
@@ -70,7 +72,7 @@ function renderItem() {
   $('tools').innerHTML = `<button type="button" data-t="undo"${st.pos || P ? '' : ' disabled'}>Annuler</button><button type="button" data-t="redo"${st.pos < st.log.length && !P ? '' : ' disabled'}>Rétablir</button><button type="button" data-t="new"${st.pos ? '' : ' disabled'}>Prendre une nouvelle base</button><button type="button" class="ghost" data-t="zero">Remettre à zéro</button>`;
   const own = st.log.slice(0, st.pos).reduce((a, x) => a + paid(x.cost), 0) + (P ? paid(P.cost) : 0), bc = st.baseEx / idx.rates.exalted;
   $('spent').innerHTML = `<div><b>${money(own + st.past + st.bases * bc)}</b><span>dépensé en tout, bases comprises</span></div><div><b>${money(own)}</b><span>d’orbes sur cet objet</span></div><div><b>${st.bases}</b><span>base${st.bases > 1 ? 's' : ''} utilisée${st.bases > 1 ? 's' : ''}</span></div>`;
-  $('loglist').innerHTML = st.log.slice(0, st.pos).map(x => `<li><b>${esc(actName(x.act))}</b><small>${x.lost.map(t => `Retiré : ${esc(t)}. `).join('')}${x.got.map(t => `Obtenu : ${esc(t)}. `).join('') || (x.lost.length ? '' : 'Valeurs relancées ou affixe fixé.')}</small></li>`).join('') || '<li>Aucun tirage pour l’instant.</li>';
+  $('loglist').innerHTML = st.log.slice(0, st.pos).map(x => `<li><b>${actHtml(x.act)}</b><small>${x.lost.map(t => `Retiré : ${esc(t)}. `).join('')}${x.got.map(t => `Obtenu : ${esc(t)}. `).join('') || (x.lost.length ? '' : 'Valeurs relancées ou affixe fixé.')}</small></li>`).join('') || '<li>Aucun tirage pour l’instant.</li>';
 }
 const diff = (a, b) => { const k = l => l.map(e => e.i + '|' + e.v), A = k(a.a), B = k(b.a); return { lost: a.a.filter((e, i) => !B.includes(A[i])).map(text), got: b.a.filter((e, i) => !A.includes(B[i])).map(text) }; };
 function push(item, a, cost) { const d = diff(now(), item); st.log = st.log.slice(0, st.pos); st.log.push({ item, act: a, cost: isFinite(cost) ? cost : 0, ...d }); st.pos++; st.pend = null; st.mass = null; }
@@ -137,11 +139,11 @@ function renderOrbs() {
   const it = now(), W = wants(), L = U.orbs(ctx), ok = [], cant = [];
   for (const o of L) { const O = U.odds(ctx, it, { n: o.n, om: [] }, W); (O.no ? cant : ok).push([o, O]); }
   $('orblead').textContent = W.length ? 'Le pourcentage est la chance d’obtenir au moins un des affixes voulus qui te manquent.' : 'Voici les orbes utilisables sur ton objet, dans son état actuel.';
-  $('orblead').textContent += ' Pas encore simulés : Forgemarks, Bloodvials et Vaal Orb.';
-  const btn = ([o, O]) => `<button type="button" class="orb" data-orb="${esc(o.n)}" aria-pressed="${st.sel?.n === o.n}"><span>${esc(o.n)}</span><small>${money(price({ n: o.n }))}${O.loss > 1e-9 ? `, retire un voulu : ${pct(O.loss)}` : ''}</small>${W.length && O.adds ? `<strong class="${tone(O.gain)}">${pct(O.gain)}</strong>` : ''}</button>`;
+  $('orblead').textContent += ' Survole une orbe, ou touche son « i », pour lire ce qu’elle fait. Pas encore simulés : Forgemarks, Bloodvials et Vaal Orb.';
+  const btn = ([o, O]) => `<div class="withi"><button type="button" class="orb" data-tip="${esc(o.n)}" data-orb="${esc(o.n)}" aria-pressed="${st.sel?.n === o.n}"><span>${esc(o.n)}</span><small>${money(price({ n: o.n }))}${O.loss > 1e-9 ? `, retire un voulu : ${pct(O.loss)}` : ''}</small>${W.length && O.adds ? `<strong class="${tone(O.gain)}">${pct(O.gain)}</strong>` : ''}</button>${Tip.info(o.n)}</div>`;
   const cats = [...new Set(ok.map(x => x[0].cat))], opened = [...document.querySelectorAll('#orbs details[open]')].map(d => d.dataset.c);
   $('orbs').innerHTML = cats.map(c => { const l = ok.filter(x => x[0].cat === c); if (!/^Essences/.test(c)) return `<h3>${esc(c)}</h3><div class="orbs">${l.map(btn).join('')}</div>`; if (W.length) l.sort((a, b) => b[1].gain - a[1].gain); return `<details class="fold" data-c="${esc(c)}"${opened.includes(c) ? ' open' : ''}><summary><b>${esc(c)}</b><small>${l.length} choix${W.length && l[0][1].gain ? `, meilleure chance ${pct(l[0][1].gain)}` : ''}</small></summary><div class="in"><div class="orbs">${l.map(btn).join('')}</div></div></details>`; }).join('')
-    + (cant.length ? `<details data-c="non"${opened.includes('non') ? ' open' : ''}><summary>${cant.length} orbes inutilisables pour l’instant</summary><ul class="cant">${cant.map(([o, O]) => `<li><b>${esc(o.n)}</b> : ${esc(O.no)}</li>`).join('')}</ul></details>` : '');
+    + (cant.length ? `<details data-c="non"${opened.includes('non') ? ' open' : ''}><summary>${cant.length} orbes inutilisables pour l’instant</summary><ul class="cant">${cant.map(([o, O]) => `<li><b>${Tip.name(o.n)}</b> : ${esc(O.no)}</li>`).join('')}</ul></details>` : '');
 }
 $('orbs').addEventListener('click', e => { const b = e.target.closest('[data-orb]'); if (!b) return; if (st.sel?.n !== b.dataset.orb) st.sel = { n: b.dataset.orb, om: [] }; render(); });
 
@@ -149,7 +151,7 @@ $('orbs').addEventListener('click', e => { const b = e.target.closest('[data-orb
 function renderTable(O) {
   const a = act(), o = U.orb(ctx, a.n), it = now(), W = wants(), box = $('table'), T = U.table(ctx, it, a);
   $('tabtitle').textContent = `Ce qui peut tomber : ${a.n}`;
-  const omens = o.om.length ? `<fieldset class="omens"><legend>Ajouter un omen</legend>${o.om.map(x => `<label class="check"><input type="checkbox" data-om="${esc(x)}"${a.om.includes(x) ? ' checked' : ''}><span>${esc(x)} <small>${money(idx.prices[x] ?? NaN)}</small></span></label>`).join('')}</fieldset>${a.om.includes('Omen of Catalysing Exaltation') ? `<label class="field short">Catalyst (20 utilisés)<select id="cat"><option value="">Choisir</option>${U.catalysts(ctx).map(c => `<option${c === a.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}` : '';
+  const omens = o.om.length ? `<fieldset class="omens"><legend>Ajouter un omen</legend>${o.om.map(x => `<div class="withi"><label class="check" data-tip="${esc(x)}"><input type="checkbox" data-om="${esc(x)}"${a.om.includes(x) ? ' checked' : ''}><span>${esc(x)} <small>${money(idx.prices[x] ?? NaN)}</small></span></label>${Tip.info(x)}</div>`).join('')}</fieldset>${a.om.includes('Omen of Catalysing Exaltation') ? `<label class="field short">Catalyst (20 utilisés)<select id="cat"><option value="">Choisir</option>${U.catalysts(ctx).map(c => `<option${c === a.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>${a.cat ? `<p>${Tip.name(a.cat)}</p>` : ''}` : ''}` : '';
   if (T.no) { box.innerHTML = omens + `<p class="mid">${esc(T.no)}. Choisis une autre orbe${o.om.length ? ' ou change les omens' : ''}.</p>`; return; }
   const by = new Map(); for (const [m, p] of T.list) { const w = where.get(m), id = w ? w[0].id : 'x' + m.t; if (!by.has(id)) by.set(id, { m, g: w?.[0], p: 0, l: [] }); const x = by.get(id); x.p += p; x.l.push([w ? w[1] : -1, p]); }
   if (!by.size) { box.innerHTML = omens + `<p>${O.fracture != null ? `Cette orbe fixe un affixe au hasard.${W.length ? ` Chance de fixer un affixe voulu : <b>${pct(O.fracture)}</b>.` : ''}` : o.type === 'divine' ? 'Cette orbe relance les valeurs dans la fourchette de chaque tier. Elle ne change pas les affixes.' : `Cette orbe retire un affixe sans en ajouter.${W.length ? ` Risque de retirer un affixe voulu : <b>${pct(O.loss)}</b>.` : ''}`}</p>`; return; }
@@ -170,7 +172,7 @@ $('table').addEventListener('change', e => {
 });
 function renderBar(O) {
   const a = act(), W = wants(), L = st.pos ? st.log[st.pos - 1] : null, last = L ? [...L.lost.map(t => 'Retiré : ' + t), ...L.got.map(t => 'Obtenu : ' + t)].join('. ') : '';
-  $('bar').innerHTML = `<div class="wrap"><p><b>${esc(actName(a))}</b> <span>${money(price(a))}</span>${st.pend ? '<small>Choisis d’abord un affixe sur l’objet.</small>' : O.no ? `<small class="mid">${esc(O.no)}</small>` : `${W.length ? `<small>${O.fracture != null ? `Fixe un affixe voulu : ${pct(O.fracture)}` : [O.adds ? `Affixe voulu : ${pct(O.gain)}` : '', O.loss > 1e-9 ? `Risque d’en retirer un : ${pct(O.loss)}` : ''].filter(Boolean).join('. ') || 'N’ajoute pas d’affixe'}</small>` : ''}`}${last && !st.pend ? `<small>${esc(last)}</small>` : ''}</p>${st.pend ? '<button type="button" class="main" id="goto">Voir les 3 choix</button>' : O.no ? '<button type="button" class="main" id="next">Choisir l’orbe suivante</button>' : '<button type="button" class="main" id="use">Utiliser cette orbe</button>'}</div>`;
+  $('bar').innerHTML = `<div class="wrap"><p><b>${actHtml(a)}</b> <span>${money(price(a))}</span>${st.pend ? '<small>Choisis d’abord un affixe sur l’objet.</small>' : O.no ? `<small class="mid">${esc(O.no)}</small>` : `${W.length ? `<small>${O.fracture != null ? `Fixe un affixe voulu : ${pct(O.fracture)}` : [O.adds ? `Affixe voulu : ${pct(O.gain)}` : '', O.loss > 1e-9 ? `Risque d’en retirer un : ${pct(O.loss)}` : ''].filter(Boolean).join('. ') || 'N’ajoute pas d’affixe'}</small>` : ''}`}${last && !st.pend ? `<small>${esc(last)}</small>` : ''}</p>${st.pend ? '<button type="button" class="main" id="goto">Voir les 3 choix</button>' : O.no ? '<button type="button" class="main" id="next">Choisir l’orbe suivante</button>' : '<button type="button" class="main" id="use">Utiliser cette orbe</button>'}</div>`;
   document.body.style.setProperty('--bar', $('bar').offsetHeight + 'px');
 }
 $('bar').addEventListener('click', e => { if (e.target.id === 'use') { use(); ($('use') || $('next') || $('goto')).focus({ preventScroll: true }); } if (e.target.id === 'next') $('orbes').scrollIntoView(); if (e.target.id === 'goto') $('objet').scrollIntoView(); });
@@ -184,7 +186,7 @@ function renderMass() {
   const keep = st.keep || [], bc = st.baseEx / idx.rates.exalted; let out = '';
   if (m) { const spent = m.spent.reduce((a, r, j) => a + r * paid(price(S[j])), 0) + m.n * bc; out = `<div class="facts"><div><b>${pct(m.win / m.n)}</b><span>des bases donnent tous les affixes voulus</span></div><div><b>${m.win ? money(spent / m.win) : 'Aucune réussite'}</b><span>${m.win ? 'en moyenne par objet réussi, bases comprises' : `sur ${nf(m.n, 0)} bases`}</span></div><div><b>${m.win ? nf(m.n / m.win, 0) : 'Plus de ' + nf(m.n, 0)}</b><span>bases pour un objet réussi</span></div></div>${m.win && m.win < 30 ? `<p class="mid">Seulement ${m.win} réussite${m.win > 1 ? 's' : ''} : ce chiffre est approximatif. Lance plus de bases pour le préciser.</p>` : ''}<h3>Affixes présents à la fin</h3><ul>${W.map((t, i) => `<li>${esc(t.g)} : ${pct(m.got[i] / m.n)}</li>`).join('')}</ul>`; }
   box.innerHTML = `<p class="lead">L’app refait cette suite sur des bases neuves et compte les objets qui ont tous les affixes voulus.${st.pos ? '' : ' C’est la suite utilisée sur ta base précédente.'}</p>
-  <ol class="steps">${S.map((a, j) => `<li><b>${esc(actName(a))}</b>${m ? `<span class="res">Atteinte par ${pct(m.spent[j] / m.n)} des bases</span>` : ''}${j < S.length - 1 ? `<label class="check"><input type="checkbox" data-stop="${j}"${keep[j] ? '' : ' checked'}>Jeter la base si cette étape n’apporte pas un affixe voulu</label>` : ''}</li>`).join('')}</ol>
+  <ol class="steps">${S.map((a, j) => `<li><b>${actHtml(a)}</b>${m ? `<span class="res">Atteinte par ${pct(m.spent[j] / m.n)} des bases</span>` : ''}${j < S.length - 1 ? `<label class="check"><input type="checkbox" data-stop="${j}"${keep[j] ? '' : ' checked'}>Jeter la base si cette étape n’apporte pas un affixe voulu</label>` : ''}</li>`).join('')}</ol>
   <div class="price"><label>Bases à tester<select id="runs">${[1000, 10000, 100000, 1000000].map(n => `<option value="${n}"${n === st.runs ? ' selected' : ''}>${nf(n, 0)}</option>`).join('')}</select></label><button type="button" class="main" id="run">Lancer la série</button></div><p id="m-msg" role="status"></p>${out}`;
 }
 $('mass').addEventListener('change', e => { if (e.target.dataset.stop) { st.keep = st.keep || []; st.keep[e.target.dataset.stop] = !e.target.checked; st.mass = null; } else if (e.target.id === 'runs') st.runs = +e.target.value; else return; renderMass(); save(); });
